@@ -9,6 +9,7 @@ import '../main.dart';
 import '../models/anime.dart';
 import '../models/anime_news.dart';
 import '../services/storage_service.dart';
+import '../widgets/live_countdown.dart';
 
 class AnimeNewsDetailsScreen extends StatefulWidget {
   final AnimeNews news;
@@ -32,7 +33,8 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
 
   Future<void> _checkIfAdded() async {
     final animes = await _storage.loadAnimes();
-    final exists = animes.any((a) => a.title.trim().toLowerCase() ==
+    final exists = animes.any((a) =>
+        a.title.trim().toLowerCase() ==
         widget.news.title.trim().toLowerCase());
     if (mounted) setState(() => _alreadyAdded = exists);
   }
@@ -59,7 +61,7 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
             leading: IconButton(
               icon: Container(
                 padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   color: Colors.black54,
                   shape: BoxShape.circle,
                 ),
@@ -71,7 +73,7 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
               IconButton(
                 icon: Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: Colors.black54,
                     shape: BoxShape.circle,
                   ),
@@ -155,18 +157,22 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
                             )
                           ],
                         ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.timer, size: 14, color: Colors.black),
-                          const SizedBox(width: 4),
-                          Text(
-                            news.timeRemainingText,
-                            style: const TextStyle(
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.timer,
+                                size: 14, color: Colors.black),
+                            const SizedBox(width: 4),
+                            Text(
+                              news.timeRemainingText,
+                              style: const TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
                             ),
-                          ),
-                        ]),
+                          ],
+                        ),
                       ),
                     ),
 
@@ -179,8 +185,7 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
                       decoration: BoxDecoration(
                         color: Colors.black54,
                         shape: BoxShape.circle,
-                        border: Border.all(
-                            color: Colors.white24, width: 1),
+                        border: Border.all(color: Colors.white24, width: 1),
                       ),
                       child: const Icon(Icons.zoom_in,
                           color: Colors.white, size: 20),
@@ -213,53 +218,86 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // التاريخ + العد التنازلي
-                  Row(children: [
-                    Icon(Icons.calendar_today,
-                        size: 16,
-                        color: news.isSoon
-                            ? Colors.orangeAccent
-                            : primaryColor),
-                    const SizedBox(width: 6),
-                    Text(
-                      _formatDate(news.releaseDate),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: news.isSoon
-                            ? Colors.orangeAccent
-                            : primaryColor,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: news.isSoon
-                            ? Colors.orangeAccent.withOpacity(0.2)
-                            : primaryColor.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
+                  // التاريخ + الحالة
+                  Row(
+                    children: [
+                      Icon(Icons.calendar_today,
+                          size: 16,
                           color: news.isSoon
                               ? Colors.orangeAccent
-                              : primaryColor.withOpacity(0.5),
-                        ),
-                      ),
-                      child: Text(
-                        news.timeRemainingText,
+                              : primaryColor),
+                      const SizedBox(width: 6),
+                      Text(
+                        _formatDate(news.releaseDate),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 14,
                           fontWeight: FontWeight.bold,
                           color: news.isSoon
                               ? Colors.orangeAccent
                               : primaryColor,
                         ),
                       ),
-                    ),
-                  ]),
+                    ],
+                  ),
 
                   const SizedBox(height: 20),
+
+                  // 🆕 عداد تنازلي حي (يعمل بدون نت)
+                  if (!news.timeRemaining.isNegative) ...[
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            primaryColor.withOpacity(0.15),
+                            const Color(0xFF1B1F28),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: primaryColor.withOpacity(0.4)),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.timer,
+                                  color: primaryColor, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                news.isSoon
+                                    ? '🔥 قريب جداً'
+                                    : '⏳ الوقت المتبقي',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          LiveCountdown(
+                            targetDate: news.releaseDate,
+                            compact: false,
+                            showSeconds: true,
+                            color: news.isSoon
+                                ? Colors.orangeAccent
+                                : primaryColor,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'متبقي حتى ${_formatDate(news.releaseDate)}',
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   // ══════ بطاقات المعلومات ══════
                   if (news.format.isNotEmpty ||
@@ -313,8 +351,8 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
 
                   // الاستوديو
                   if (news.studios.isNotEmpty) ...[
-                    _sectionTitle(
-                        Icons.business_outlined, 'الاستوديو', primaryColor),
+                    _sectionTitle(Icons.business_outlined, 'الاستوديو',
+                        primaryColor),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -324,29 +362,31 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: Colors.white10),
                       ),
-                      child: Row(children: [
-                        const Icon(Icons.videocam,
-                            size: 16, color: Colors.purpleAccent),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            news.studios,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.videocam,
+                              size: 16, color: Colors.purpleAccent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              news.studios,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                      ]),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
                   ],
 
                   // التصنيفات
                   if (news.genres.isNotEmpty) ...[
-                    _sectionTitle(
-                        Icons.category_outlined, 'التصنيفات', primaryColor),
+                    _sectionTitle(Icons.category_outlined, 'التصنيفات',
+                        primaryColor),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -362,8 +402,7 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
                                   color: primaryColor.withOpacity(0.15),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                      color:
-                                          primaryColor.withOpacity(0.4)),
+                                      color: primaryColor.withOpacity(0.4)),
                                 ),
                                 child: Text(
                                   genre,
@@ -381,8 +420,8 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
 
                   // ملخص القصة
                   if (news.synopsis.isNotEmpty) ...[
-                    _sectionTitle(
-                        Icons.menu_book_outlined, 'ملخص القصة', primaryColor),
+                    _sectionTitle(Icons.menu_book_outlined, 'ملخص القصة',
+                        primaryColor),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -522,8 +561,7 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
   // ══════════════════════════════════════════════════════════════
   // مساعدات
   // ══════════════════════════════════════════════════════════════
-  Widget _infoChip(
-      IconData icon, String label, String value, Color color) {
+  Widget _infoChip(IconData icon, String label, String value, Color color) {
     return Column(
       children: [
         Icon(icon, color: color, size: 24),
@@ -545,18 +583,20 @@ class _AnimeNewsDetailsScreenState extends State<AnimeNewsDetailsScreen> {
   }
 
   Widget _sectionTitle(IconData icon, String title, Color primaryColor) {
-    return Row(children: [
-      Icon(icon, color: primaryColor, size: 18),
-      const SizedBox(width: 8),
-      Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
+    return Row(
+      children: [
+        Icon(icon, color: primaryColor, size: 18),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 
   Widget _placeholderImage(Color primaryColor) {
