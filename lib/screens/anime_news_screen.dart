@@ -6,6 +6,7 @@ import '../core/app_events.dart';
 import '../main.dart';
 import '../models/anime_news.dart';
 import '../services/anime_news_service.dart';
+import '../services/news_fetch_manager.dart';
 
 class AnimeNewsScreen extends StatefulWidget {
   const AnimeNewsScreen({super.key});
@@ -16,29 +17,17 @@ class AnimeNewsScreen extends StatefulWidget {
 
 class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
   final AnimeNewsService _service = AnimeNewsService();
+  final NewsFetchManager _manager = NewsFetchManager();
 
   List<AnimeNews> _news = [];
   DateTime? _lastFetch;
   bool _loading = true;
-  bool _fetching = false;
-
-  // شريط التقدم
-  final ValueNotifier<double> _progress = ValueNotifier(0.0);
-  final ValueNotifier<String> _stage = ValueNotifier('جارٍ التحضير...');
-  final ValueNotifier<String?> _currentTitle = ValueNotifier(null);
 
   @override
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _progress.dispose();
-    _stage.dispose();
-    _currentTitle.dispose();
-    super.dispose();
+    _manager.restoreIfAny();
   }
 
   Future<void> _load() async {
@@ -52,131 +41,14 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
     });
   }
 
-  Future<void> _fetchNews() async {
-    if (_fetching) return;
-    setState(() => _fetching = true);
-    _progress.value = 0;
-    _stage.value = 'جارٍ التحضير...';
-    _currentTitle.value = null;
+  Future<void> _startFetch() async {
+    if (_manager.isRunning) return;
+    _manager.start();
+    AppEvents.fire('news_fetch_started');
 
-    final dialogShown = _showProgressDialog();
-
-    final result = await _service.fetchUpcoming(
-      onProgress: (p, stage, title) {
-        _progress.value = p;
-        _stage.value = stage;
-        _currentTitle.value = title;
-      },
-    );
-
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (mounted && dialogShown) Navigator.pop(context);
-    if (mounted) setState(() => _fetching = false);
-
-    if (result.success && result.count > 0) {
-      AppEvents.fire('news_fetched');
-      await _load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ تم جلب ${result.count} أنمي قادم'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
-    } else {
-      if (result.error != null) AppEvents.fire('news_fetch_failed');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result.error ?? 'فشل الجلب'),
-            backgroundColor: Colors.redAccent,
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    }
-  }
-
-  bool _showProgressDialog() {
-    if (!mounted) return false;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF1B1F28),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.newspaper, size: 50, color: Colors.cyan),
-              const SizedBox(height: 16),
-              const Text('جلب الأنميات القادمة',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 16),
-              ValueListenableBuilder<double>(
-                valueListenable: _progress,
-                builder: (_, value, __) => Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: value,
-                        minHeight: 10,
-                        backgroundColor: Colors.white12,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                            primaryColorNotifier.value),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text('${(value * 100).toInt()}%',
-                        style: const TextStyle(
-                            fontSize: 12, color: Colors.white54)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              ValueListenableBuilder<String>(
-                valueListenable: _stage,
-                builder: (_, stage, __) => Text(
-                  stage,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 12, color: Colors.white70),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ValueListenableBuilder<String?>(
-                valueListenable: _currentTitle,
-                builder: (_, title, __) {
-                  if (title == null || title.isEmpty) {
-                    return const SizedBox.shrink();
-                  }
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white12,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.white60),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return true;
+    // بعد ثانيتين، حدّث القائمة لالتقاط العناصر الجديدة
+    await Future.delayed(const Duration(seconds: 2));
+    if (mounted) _load();
   }
 
   Future<void> _confirmClear() async {
@@ -185,15 +57,14 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1B1F28),
         title: const Text('مسح الأخبار المحفوظة؟'),
-        content: const Text(
-            'سيتم حذف كل الأنميات القادمة المحفوظة والصور المحلية.'),
+        content:
+            const Text('سيتم حذف كل الأنميات القادمة المحفوظة والصور.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('إلغاء')),
           FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Colors.redAccent),
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('مسح'),
           ),
@@ -201,12 +72,11 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
       ),
     );
     if (ok != true) return;
-
     final count = await _service.clearNews();
     if (!mounted) return;
     await _load();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('تم مسح $count أنمي من الأخبار')),
+      SnackBar(content: Text('تم مسح $count أنمي')),
     );
   }
 
@@ -229,80 +99,263 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
               icon: const Icon(Icons.delete_sweep),
               onPressed: _confirmClear,
             ),
-          IconButton(
-            tooltip: 'جلب الأخبار',
-            icon: _fetching
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.refresh),
-            onPressed: _fetching ? null : _fetchNews,
-          ),
         ],
+      ),
+      floatingActionButton: ValueListenableBuilder<NewsProgress?>(
+        valueListenable: _manager.progress,
+        builder: (context, p, _) {
+          if (p != null && p.running) return const SizedBox.shrink();
+          return FloatingActionButton.extended(
+            onPressed: _startFetch,
+            backgroundColor: primaryColor,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.download),
+            label: const Text('جلب الأخبار الآن'),
+          );
+        },
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _news.isEmpty
-              ? _buildEmptyState(primaryColor)
-              : RefreshIndicator(
-                  onRefresh: _fetchNews,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(14),
-                    itemCount: _news.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index == 0) {
-                        return _buildHeader(primaryColor);
-                      }
-                      return _buildNewsCard(_news[index - 1], primaryColor);
-                    },
-                  ),
+          : Column(
+              children: [
+                // 🆕 شريط الحالة الذكي
+                ValueListenableBuilder<NewsProgress?>(
+                  valueListenable: _manager.progress,
+                  builder: (context, p, _) {
+                    if (p == null) return const SizedBox.shrink();
+                    return _buildStatusCard(p, primaryColor);
+                  },
                 ),
+
+                Expanded(
+                  child: _news.isEmpty
+                      ? _buildEmptyState(primaryColor)
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+                            itemCount: _news.length,
+                            itemBuilder: (context, index) =>
+                                _buildNewsCard(_news[index], primaryColor),
+                          ),
+                        ),
+                ),
+              ],
+            ),
     );
   }
 
-  Widget _buildHeader(Color primaryColor) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            primaryColor.withOpacity(0.3),
-            primaryColor.withOpacity(0.05),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: primaryColor.withOpacity(0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.newspaper, color: primaryColor, size: 22),
-            const SizedBox(width: 8),
-            const Text('الأنميات القادمة بمواعيد مؤكدة',
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.bold)),
-          ]),
-          const SizedBox(height: 8),
-          Text(
-            '${_news.length} أنمي قادم',
-            style: const TextStyle(fontSize: 12, color: Colors.white70),
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 بطاقة الحالة الذكية
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildStatusCard(NewsProgress p, Color primaryColor) {
+    // إذا كانت قيد التشغيل
+    if (p.running) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              primaryColor.withOpacity(0.25),
+              primaryColor.withOpacity(0.05),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          if (_lastFetch != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'آخر تحديث: ${_formatDate(_lastFetch!)}',
-              style: const TextStyle(fontSize: 11, color: Colors.white54),
-            ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: primaryColor.withOpacity(0.5)),
+          boxShadow: [
+            BoxShadow(
+                color: primaryColor.withOpacity(0.3),
+                blurRadius: 15,
+                spreadRadius: 2),
           ],
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.cyan),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    p.stage,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'إلغاء',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  icon: const Icon(Icons.close,
+                      color: Colors.redAccent, size: 20),
+                  onPressed: () => _manager.cancel(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: p.total > 0 ? p.percent : null,
+                minHeight: 8,
+                backgroundColor: Colors.white12,
+                valueColor:
+                    AlwaysStoppedAnimation<Color>(primaryColor),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text('${(p.percent * 100).toStringAsFixed(0)}%',
+                    style: TextStyle(
+                        color: primaryColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${p.current}/${p.total} • جديد: ${p.added} • تخطي: ${p.skipped}',
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 11),
+                  ),
+                ),
+                if (p.eta.inSeconds > 0)
+                  Text(
+                    '~${p.eta.inSeconds}ث',
+                    style: const TextStyle(
+                        color: Colors.cyan, fontSize: 11),
+                  ),
+              ],
+            ),
+            if (p.currentTitle != null && p.currentTitle!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'الآن: ${p.currentTitle}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Colors.white38, fontSize: 10),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    // إذا كانت منتهية منذ قريب (<24 ساعة)
+    if (p.done && p.finishedAt != null) {
+      final age = DateTime.now().difference(p.finishedAt!);
+      if (age.inHours > 24) return const SizedBox.shrink();
+
+      final success = p.failed == 0;
+      final color = success ? Colors.greenAccent : Colors.orangeAccent;
+
+      return Container(
+        margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(success ? Icons.check_circle : Icons.info,
+                    color: color, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'تقرير آخر عملية',
+                    style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 28)),
+                  onPressed: () => _manager.clearState(),
+                  child: const Text('إخفاء',
+                      style: TextStyle(fontSize: 11)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                _statChip(Icons.timer, 'الوقت',
+                    _fmtDuration(p.elapsed), Colors.cyan),
+                _statChip(Icons.add_circle, 'جديد',
+                    '${p.added}', Colors.greenAccent),
+                _statChip(Icons.skip_next, 'تخطي',
+                    '${p.skipped}', Colors.white54),
+                if (p.failed > 0)
+                  _statChip(Icons.error, 'فشل',
+                      '${p.failed}', Colors.redAccent),
+                _statChip(Icons.speed, 'متوسط',
+                    '${p.speed.toStringAsFixed(1)}/ث', Colors.amber),
+              ],
+            ),
+            if (p.failed > 0 && p.errors.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '${p.errors.length} خطأ',
+                style: const TextStyle(
+                    color: Colors.redAccent, fontSize: 11),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _statChip(IconData icon, String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text('$label: ',
+              style:
+                  const TextStyle(color: Colors.white54, fontSize: 10)),
+          Text(value,
+              style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11)),
         ],
       ),
     );
+  }
+
+  String _fmtDuration(Duration d) {
+    if (d.inMinutes > 0) return '${d.inMinutes}د ${d.inSeconds % 60}ث';
+    return '${d.inSeconds}ث';
   }
 
   Widget _buildEmptyState(Color primaryColor) {
@@ -319,20 +372,9 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                     fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             const Text(
-              'اضغط لبدء جلب الأنميات القادمة\n(فقط التي لها موعد رسمي مؤكد)',
+              'اضغط "جلب الأخبار الآن" في الأسفل\nلبدء جلب الأنميات القادمة',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white54, height: 1.6),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _fetching ? null : _fetchNews,
-              style: FilledButton.styleFrom(
-                backgroundColor: primaryColor,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 24, vertical: 14),
-              ),
-              icon: const Icon(Icons.download),
-              label: const Text('جلب الأخبار الآن'),
             ),
           ],
         ),
@@ -404,7 +446,9 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                   Row(children: [
                     Icon(Icons.calendar_today,
                         size: 13,
-                        color: isSoon ? Colors.orangeAccent : Colors.cyan),
+                        color: isSoon
+                            ? Colors.orangeAccent
+                            : Colors.cyan),
                     const SizedBox(width: 4),
                     Text(
                       _formatDate(news.releaseDate),
@@ -470,12 +514,14 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                                   color: primaryColor.withOpacity(0.15),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
-                                      color: primaryColor.withOpacity(0.3)),
+                                      color:
+                                          primaryColor.withOpacity(0.3)),
                                 ),
                                 child: Text(
                                   g.trim(),
                                   style: const TextStyle(
-                                      fontSize: 9, color: Colors.white70),
+                                      fontSize: 9,
+                                      color: Colors.white70),
                                 ),
                               ))
                           .toList(),
