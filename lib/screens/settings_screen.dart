@@ -11,6 +11,7 @@ import '../services/storage_service.dart';
 import '../services/video_compression_service.dart';
 import '../services/export_service.dart';
 import '../services/anime_news_service.dart';
+import '../services/news_fetch_manager.dart';
 import 'trash_screen.dart';
 import 'data_health_screen.dart';
 import 'backup_progress_screen.dart';
@@ -43,7 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _cinematicEnabled = false;
   bool _autoCompressVideos = false;
 
-  // 🆕 مصدر الأخبار
+  // مصدر الأخبار
   String _newsSource = 'anilist';
 
   final Set<String> _expandedSections = {'customization'};
@@ -1377,7 +1378,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 اختبار المصادر
+  // اختبار المصادر
   // ══════════════════════════════════════════════════════════════
   Future<void> _testNewsSource(String source) async {
     final name = source == 'anilist' ? 'AniList' : 'Kitsu';
@@ -1412,7 +1413,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(
           ok
               ? 'المصدر $name يستجيب بشكل جيد ويمكن استخدامه لجلب الأخبار.'
-              : 'المصدر $name لا يستجيب حالياً. جرب المصدر الآخر أو تحقق من اتصالك بالإنترنت.',
+              : 'المصدر $name لا يستجيب حالياً. جرب المصدر الآخر أو تحقق من اتصالك.',
           style: const TextStyle(height: 1.6),
         ),
         actions: [
@@ -1425,110 +1426,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _fetchAnimeNews() async {
-    final progressNotifier = ValueNotifier<double>(0.0);
-    final stageNotifier = ValueNotifier<String>('جارٍ التحضير...');
-    final titleNotifier = ValueNotifier<String?>(null);
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 جلب الأخبار باستخدام NewsFetchManager
+  // ══════════════════════════════════════════════════════════════
+  void _fetchAnimeNews() {
+    final manager = NewsFetchManager();
 
-    if (mounted) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFF1B1F28),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.newspaper, size: 50, color: Colors.cyan),
-                const SizedBox(height: 16),
-                const Text('جلب الأنميات القادمة',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 16),
-                ValueListenableBuilder<double>(
-                  valueListenable: progressNotifier,
-                  builder: (_, value, __) => Column(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          minHeight: 10,
-                          backgroundColor: Colors.white12,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                              primaryColorNotifier.value),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text('${(value * 100).toInt()}%',
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white54)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ValueListenableBuilder<String>(
-                  valueListenable: stageNotifier,
-                  builder: (_, stage, __) => Text(stage,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 12, color: Colors.white70)),
-                ),
-                const SizedBox(height: 6),
-                ValueListenableBuilder<String?>(
-                  valueListenable: titleNotifier,
-                  builder: (_, title, __) {
-                    if (title == null || title.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 10, color: Colors.white38));
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
+    // إذا كانت قيد التشغيل، اذهب للشاشة فقط
+    if (manager.isRunning) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AnimeNewsScreen()),
       );
+      return;
     }
 
-    final service = AnimeNewsService();
-    final result = await service.fetchUpcoming(
-      onProgress: (p, stage, title) {
-        progressNotifier.value = p;
-        stageNotifier.value = stage;
-        titleNotifier.value = title;
-      },
+    // ابدأ الجلب (fire-and-forget)
+    manager.start();
+    AppEvents.fire('news_fetch_started');
+
+    // انتقل فوراً لشاشة الأخبار
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AnimeNewsScreen()),
     );
-
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (mounted) Navigator.pop(context);
-
-    if (!mounted) return;
-
-    if (result.success && result.count > 0) {
-      AppEvents.fire('news_fetched');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('✅ تم جلب ${result.count} أنمي قادم'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } else {
-      if (result.error != null) AppEvents.fire('news_fetch_failed');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.error ?? 'فشل الجلب'),
-          backgroundColor: Colors.redAccent,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-    }
   }
 
   Future<void> _clearAnimeNews() async {
@@ -2061,7 +1982,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
 
             // ═══════════════════════════════════════════════
-            // 🆕 قسم أخبار الأنمي مع اختيار المصدر
+            // قسم أخبار الأنمي مع اختيار المصدر والاختبار
             // ═══════════════════════════════════════════════
             _buildSection(
               id: 'news',
@@ -2070,7 +1991,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.newspaper,
               color: Colors.cyan,
               children: [
-                // اختيار المصدر
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.source,
@@ -2110,7 +2030,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // أزرار الاختبار
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(
@@ -2120,15 +2039,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.cyan,
                             side: const BorderSide(color: Colors.cyan),
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 10),
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 10),
                           ),
                           icon: const Icon(Icons.check_circle_outline,
                               size: 16),
                           label: const Text('اختبار AniList',
                               style: TextStyle(fontSize: 11)),
-                          onPressed: () =>
-                              _testNewsSource('anilist'),
+                          onPressed: () => _testNewsSource('anilist'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -2138,8 +2056,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             foregroundColor: Colors.purpleAccent,
                             side: const BorderSide(
                                 color: Colors.purpleAccent),
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 10),
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 10),
                           ),
                           icon: const Icon(Icons.check_circle_outline,
                               size: 16),
