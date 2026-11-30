@@ -25,7 +25,6 @@ class AnimeNewsService {
   static const String _lastFetchKey = 'anime_news_last_fetch';
   static const String _sourceKey = 'anime_news_source';
 
-  // 🆕 ترويسة تعريف التطبيق لحل مشكلة الحظر
   static const Map<String, String> _headers = {
     'User-Agent': 'AnimeMemoryApp/1.0 (Flutter; Android)',
     'Content-Type': 'application/json',
@@ -42,33 +41,53 @@ class AnimeNewsService {
     await prefs.setString(_sourceKey, source);
   }
 
-  // 🆕 دالة اختبار محسنة لتعطيك سبب الفشل الحقيقي
+  // ══════════════════════════════════════════════════════════════
+  // اختبار مصدر (يُرجع null إذا نجح، أو نص السبب إذا فشل)
+  // ══════════════════════════════════════════════════════════════
   Future<String?> testSource(String source) async {
     try {
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      const query = '''
-      query(\$now: Int) {
-        Page(page: 1, perPage: 1) {
-          media(type: ANIME, status: NOT_YET_RELEASED, startDate_greater: \$now) {
-            id
-            title { romaji english native }
+      if (source == 'anilist') {
+        const query = '''
+        query {
+          Page(page: 1, perPage: 1) {
+            media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
+              id
+            }
           }
+        }''';
+
+        final res = await http
+            .post(
+              Uri.parse('https://graphql.anilist.co'),
+              headers: _headers,
+              body: jsonEncode({'query': query}),
+            )
+            .timeout(const Duration(seconds: 15));
+
+        if (res.statusCode == 200) return null;
+        if (res.statusCode == 400) {
+          return 'طلب غير صالح (400)\nالرسالة: ${res.body}';
         }
-      }''';
-
-      final res = await http.post(
-        Uri.parse('https://graphql.anilist.co'),
-        headers: _headers,
-        body: jsonEncode({'query': query, 'variables': {'now': now}}),
-      ).timeout(const Duration(seconds: 15));
-
-      if (res.statusCode == 200) {
-        return null; // نجاح
-      } else if (res.statusCode == 403) {
-        return 'مرفوض (403) - قد يكون IP التطبيق محظوراً مؤقتاً من Cloudflare';
-      } else if (res.statusCode == 429) {
-        return 'طلبات كثيرة (429) - انتظر دقيقة وحاول مجدداً';
+        if (res.statusCode == 403) {
+          return 'مرفوض (403) - IP محظور مؤقتاً من Cloudflare';
+        }
+        if (res.statusCode == 429) {
+          return 'طلبات كثيرة (429) - انتظر دقيقة وحاول مجدداً';
+        }
+        return 'فشل الاتصال بكود: ${res.statusCode}';
       } else {
+        final res = await http
+            .get(
+              Uri.parse(
+                  'https://kitsu.app/api/edge/anime?filter[status]=upcoming&page[limit]=1'),
+              headers: {
+                'Accept': 'application/vnd.api+json',
+                'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)',
+              },
+            )
+            .timeout(const Duration(seconds: 15));
+
+        if (res.statusCode == 200) return null;
         return 'فشل الاتصال بكود: ${res.statusCode}';
       }
     } catch (e) {
@@ -76,12 +95,21 @@ class AnimeNewsService {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // جلب من AniList
+  // - نجلب صفحتين (50 نتيجة) من الأنميات القادمة الأكثر شعبية
+  // - الفلترة بالتاريخ محلياً (لا نستخدم startDate_greater)
+  // ══════════════════════════════════════════════════════════════
   Future<List<Map<String, dynamic>>> _fetchAniList() async {
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     const query = '''
-    query(\$now: Int) {
-      Page(page: 1, perPage: 30) {
-        media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, startDate_greater: \$now) {
+    query(\$page: Int) {
+      Page(page: \$page, perPage: 25) {
+        media(
+          type: ANIME,
+          status: NOT_YET_RELEASED,
+          sort: POPULARITY_DESC,
+          isAdult: false
+        ) {
           id
           title { romaji english native }
           coverImage { large extraLarge }
@@ -93,43 +121,85 @@ class AnimeNewsService {
       }
     }''';
 
-    final res = await http.post(
-      Uri.parse('https://graphql.anilist.co'),
-      headers: _headers, // 🆕 هنا تم إضافة الترويسة
-      body: jsonEncode({'query': query, 'variables': {'now': now}}),
-    ).timeout(const Duration(seconds: 25));
+    final allResults = <Map<String, dynamic>>[];
 
-    if (res.statusCode != 200) return [];
-    final data = jsonDecode(res.body)['data']['Page']['media'] as List? ?? [];
+    for (int page = 1; page <= 2; page++) {
+      try {
+        final res = await http
+            .post(
+              Uri.parse('https://graphql.anilist.co'),
+              headers: _headers,
+              body: jsonEncode({
+                'query': query,
+                'variables': {'page': page},
+              }),
+            )
+            .timeout(const Duration(seconds: 25));
 
-    return data.map((m) {
-      final d = m['startDate'];
-      final dateStr = (d != null && d['year'] != null)
-          ? '${d['year']}-${d['month'].toString().padLeft(2, '0')}-${d['day'].toString().padLeft(2, '0')}'
-          : null;
-      return {
-        'malId': m['id'],
-        'title': m['title']['english'] ??
-            m['title']['romaji'] ??
-            m['title']['native'] ??
-            'بدون اسم',
-        'imageUrl': m['coverImage']['extraLarge'] ?? m['coverImage']['large'],
-        'releaseDate': dateStr,
-        'format': m['format'] ?? '',
-        'episodes': m['episodes'] ?? 0,
-        'genres': (m['genres'] as List?)?.join('، ') ?? '',
-        'studios': (m['studios']['nodes'] as List?)
-                ?.map((s) => s['name'])
-                .join('، ') ??
-            '',
-        'synopsis': m['description'] ?? '',
-        'score': (m['averageScore'] as num?)?.toDouble() != null
-            ? (m['averageScore'] as num).toDouble() / 10
-            : null,
-      };
-    }).toList();
+        if (res.statusCode != 200) {
+          // تسجيل الخطأ في الكونسول للتشخيص
+          print('AniList Error (page $page): ${res.statusCode} - ${res.body}');
+          break;
+        }
+
+        final data = jsonDecode(res.body)['data']?['Page']?['media'] as List?;
+        if (data == null || data.isEmpty) break;
+
+        allResults.addAll(data.cast<Map<String, dynamic>>());
+
+        if (page < 2) {
+          await Future.delayed(const Duration(milliseconds: 600));
+        }
+      } catch (e) {
+        print('AniList exception (page $page): $e');
+        break;
+      }
+    }
+
+    // تحويل النتائج + فلترة الأنميات التي ليس لها تاريخ
+    final result = <Map<String, dynamic>>[];
+    for (final m in allResults) {
+      try {
+        final d = m['startDate'];
+        if (d == null || d['year'] == null) continue;
+
+        final y = d['year'] as int;
+        final mo = (d['month'] as int?) ?? 1;
+        final da = (d['day'] as int?) ?? 1;
+        final dateStr =
+            '$y-${mo.toString().padLeft(2, '0')}-${da.toString().padLeft(2, '0')}';
+
+        final title = m['title'];
+        final titleStr = (title is Map)
+            ? (title['english'] ?? title['romaji'] ?? title['native'] ?? 'بدون اسم') as String
+            : 'بدون اسم';
+
+        result.add({
+          'malId': m['id'],
+          'title': titleStr,
+          'imageUrl': m['coverImage']?['extraLarge'] ?? m['coverImage']?['large'],
+          'releaseDate': dateStr,
+          'format': m['format'] ?? '',
+          'episodes': m['episodes'] ?? 0,
+          'genres': (m['genres'] as List?)?.join('، ') ?? '',
+          'studios': (m['studios']?['nodes'] as List?)
+                  ?.map((s) => s['name'])
+                  .join('، ') ??
+              '',
+          'synopsis': m['description'] ?? '',
+          'score': (m['averageScore'] as num?)?.toDouble() != null
+              ? (m['averageScore'] as num).toDouble() / 10
+              : null,
+        });
+      } catch (_) {}
+    }
+
+    return result;
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // جلب من Kitsu (احتياطي)
+  // ══════════════════════════════════════════════════════════════
   Future<List<Map<String, dynamic>>> _fetchKitsu() async {
     final res = await http.get(
       Uri.parse(
@@ -143,33 +213,41 @@ class AnimeNewsService {
     if (res.statusCode != 200) return [];
     final data = jsonDecode(res.body)['data'] as List? ?? [];
 
-    return data.map((m) {
-      final attr = m['attributes'] ?? {};
-      String? dateStr;
-      if (attr['startDate'] != null) {
-        dateStr = attr['startDate'];
-      }
-      return {
-        'malId': int.tryParse(m['id'] ?? '') ?? 0,
-        'title': attr['canonicalTitle'] ??
-            attr['titles']?['en'] ??
-            attr['titles']?['en_jp'] ??
-            'بدون اسم',
-        'imageUrl':
-            attr['posterImage']?['large'] ?? attr['posterImage']?['medium'],
-        'releaseDate': dateStr,
-        'format': attr['subtype']?.toString().toUpperCase() ?? '',
-        'episodes': attr['episodeCount'] ?? 0,
-        'genres': '',
-        'studios': '',
-        'synopsis': attr['synopsis'] ?? '',
-        'score': (attr['averageRating'] as num?)?.toDouble() != null
-            ? (attr['averageRating'] as num).toDouble() / 10
-            : null,
-      };
-    }).toList();
+    final result = <Map<String, dynamic>>[];
+    for (final m in data) {
+      try {
+        final attr = m['attributes'] as Map<String, dynamic>? ?? {};
+        final dateStr = attr['startDate'] as String?;
+        if (dateStr == null || dateStr.isEmpty) continue;
+
+        final titles = attr['titles'] as Map<String, dynamic>?;
+        result.add({
+          'malId': int.tryParse(m['id']?.toString() ?? '') ?? 0,
+          'title': attr['canonicalTitle'] ??
+              titles?['en'] ??
+              titles?['en_jp'] ??
+              'بدون اسم',
+          'imageUrl':
+              attr['posterImage']?['large'] ?? attr['posterImage']?['medium'],
+          'releaseDate': dateStr,
+          'format': attr['subtype']?.toString().toUpperCase() ?? '',
+          'episodes': attr['episodeCount'] ?? 0,
+          'genres': '',
+          'studios': '',
+          'synopsis': attr['synopsis'] ?? '',
+          'score': (attr['averageRating'] as num?)?.toDouble() != null
+              ? (attr['averageRating'] as num).toDouble() / 10
+              : null,
+        });
+      } catch (_) {}
+    }
+
+    return result;
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // الجلب الرئيسي
+  // ══════════════════════════════════════════════════════════════
   Future<NewsFetchResult> fetchUpcoming({
     required void Function(
       int current,
@@ -200,6 +278,7 @@ class AnimeNewsService {
         );
       }
 
+      // Fallback تلقائي
       if (results.isEmpty) {
         final fallback = source == 'anilist' ? 'kitsu' : 'anilist';
         final fallbackName = fallback == 'anilist' ? 'AniList' : 'Kitsu';
@@ -234,11 +313,13 @@ class AnimeNewsService {
         if (dateStr == null || dateStr.isEmpty) continue;
         try {
           final dt = DateTime.parse(dateStr);
+          // فقط المستقبل
           if (dt.isBefore(now)) continue;
           filtered.add(item);
         } catch (_) {}
       }
 
+      // ترتيب حسب التاريخ (الأقرب أولاً)
       filtered.sort((a, b) {
         try {
           final dA = DateTime.parse(a['releaseDate'] as String);
@@ -308,11 +389,10 @@ class AnimeNewsService {
           final imgUrl = item['imageUrl'] as String?;
           if (imgUrl != null && imgUrl.isNotEmpty) {
             try {
-              final imgRes = await http
-                  .get(Uri.parse(imgUrl), headers: {
-                    'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)',
-                  })
-                  .timeout(const Duration(seconds: 10));
+              final imgRes = await http.get(
+                Uri.parse(imgUrl),
+                headers: {'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)'},
+              ).timeout(const Duration(seconds: 10));
               if (imgRes.statusCode == 200) {
                 final path =
                     '${imagesDir.path}/news_${malId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
