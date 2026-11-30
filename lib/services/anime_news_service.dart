@@ -1,10 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../models/anime_news.dart';
 
 class NewsFetchResult {
@@ -12,31 +10,236 @@ class NewsFetchResult {
   final int count;
   final int failed;
   final String? error;
-  const NewsFetchResult({
-    required this.success,
-    required this.count,
-    this.failed = 0,
-    this.error,
-  });
+  const NewsFetchResult({required this.success, required this.count, this.failed = 0, this.error});
 }
 
 class AnimeNewsService {
   static const String _prefsKey = 'anime_news_data';
   static const String _lastFetchKey = 'anime_news_last_fetch';
-  static const String _baseUrl = 'https://api.jikan.moe/v4';
+  static const String _sourceKey = 'anime_news_source'; // 'anilist' أو 'kitsu'
+
+  Future<String> getSource() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_sourceKey) ?? 'anilist';
+  }
+
+  Future<void> setSource(String source) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_sourceKey, source);
+  }
+
+  // 🆕 تجربة مصدر محدد فقط دون جلب كامل (لأغراض التحقق)
+  Future<bool> testSource(String source) async {
+    try {
+      if (source == 'anilist') {
+        final res = await _fetchAniList();
+        return res.isNotEmpty;
+      } else {
+        final res = await _fetchKitsu();
+        return res.isNotEmpty;
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // جلب من AniList
+  Future<List<Map<String, dynamic>>> _fetchAniList() async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    const query = '''
+    query(\$now: Int) {
+      Page(page: 1, perPage: 30) {
+        media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, startDate_greater: \$now) {
+          id
+          title { romaji english native }
+          coverImage { large extraLarge }
+          startDate { year month day }
+          format episodes description
+          genres studios(isMain: true) { nodes { name } }
+          averageScore
+        }
+      }
+    }''';
+    final res = await http.post(
+      Uri.parse('https://graphql.anilist.co'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'query': query, 'variables': {'now': now}}),
+    ).timeout(const Duration(seconds: 25));
+
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(res.body)['data']['Page']['media'] as List? ?? [];
+    
+    return data.map((m) {
+      final d = m['startDate'];
+      final dateStr = (d != null && d['year'] != null) 
+          ? '${d['year']}-${d['month'].toString().padLeft(2,'0')}-${d['day'].toString().padLeft(2,'0')}'
+          : null;
+      return {
+        'malId': m['id'],
+        'title': m['title']['english'] ?? m['title']['romaji'] ?? m['title']['native'] ?? 'بدون اسم',
+        'imageUrl': m['coverImage']['extraLarge'] ?? m['coverImage']['large'],
+        'releaseDate': dateStr,
+        'format': m['format'] ?? '',
+        'episodes': m['episodes'] ?? 0,
+        'genres': (m['genres'] as List?)?.join('، ') ?? '',
+        'studios': (m['studios']['nodes'] as List?)?.map((s) => s['name']).join('، ') ?? '',
+        'synopsis': m['description'] ?? '',
+        'score': (m['averageScore'] as num?)?.toDouble() != null ? (m['averageScore'] as num).toDouble() / 10 : null,
+      };
+    }).toList();
+  }
+
+  // جلب من Kitsu (احتياطي)
+  Future<List<Map<String, dynamic>>> _fetchKitsu() async {
+    final res = await http.get(
+      Uri.parse('https://kitsu.app/api/edge/anime?filter[status]=upcoming&page[limit]=30&sort=popularityRank'),
+      headers: {'Accept': 'application/vnd.api+json'},
+    ).timeout(const Duration(seconds: 25));
+
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(res.body)['data'] as List? ?? [];
+    
+    return data.map((m) {
+      final attr = m['attributes'] ?? {};
+      String? dateStr;
+      if (attr['startDate'] != null) {
+        dateStr = attr['startDate'];
+      }
+      return {
+        'malId': int.tryParse(m['id'] ?? '') ?? 0,
+        'title': attr['canonicalTitle'] ?? attr['titles']['en'] ?? attr['titles']['en_jp'] ?? 'بدون اسم',
+        'imageUrl': attr['posterImage']?['large'] ?? attr['posterImage']?['medium'],
+        'releaseDate': dateStr,
+        'format': attr['subtype']?.toString().toUpperCase() ?? '',
+        'episodes': attr['episodeCount'] ?? 0,
+        'genres': '', // Kitsu يحتاج طلب منفصل للأنواع
+        'studios': '', // Kitsu يحتاج طلب منفصل للاستوديوهات
+        'synopsis': attr['synopsis'] ?? '',
+        'score': (attr['averageRating'] as num?)?.toDouble() != null ? (attr['averageRating'] as num).toDouble() / 10 : null,
+      };
+    }).toList();
+  }
+
+  Future<NewsFetchResult> fetchUpcoming({
+    required void Function(double progress, String stage, String? title) onProgress,
+    void Function(AnimeNews news)? onItemFetched,
+  }) async {
+    try {
+      final source = await getSource();
+      onProgress(0.0, 'جارٍ الاتصال بـ $source...', null);
+
+      List<Map<String, dynamic>> results = [];
+      try {
+        results = source == 'anilist' ? await _fetchAniList() : await _fetchKitsu();
+      } catch (_) {}
+
+      // إذا فشل المصدر الأساسي → جرّب الآخر
+      if (results.isEmpty) {
+        final fallback = source == 'anilist' ? 'kitsu' : 'anilist';
+        onProgress(0.3, 'تعذر الاتصال بـ $source، جارٍ تجربة $fallback...', null);
+        try {
+          results = fallback == 'anilist' ? await _fetchAniList() : await _fetchKitsu();
+        } catch (_) {}
+      }
+
+      if (results.isEmpty) {
+        onProgress(1.0, 'تعذر جلب البيانات من جميع المصادر', null);
+        return const NewsFetchResult(success: false, count: 0, error: 'فشل جلب الأخبار من جميع المصادر. تحقق من اتصالك.');
+      }
+
+      onProgress(0.5, 'تصفية الأنميات...', null);
+
+      final now = DateTime.now();
+      final filtered = <Map<String, dynamic>>[];
+      for (final item in results) {
+        final dateStr = item['releaseDate'] as String?;
+        if (dateStr == null || dateStr.isEmpty) continue;
+        try {
+          final dt = DateTime.parse(dateStr);
+          if (dt.isBefore(now)) continue; // تجاهل الماضي
+          filtered.add(item);
+        } catch (_) {}
+      }
+
+      if (filtered.isEmpty) {
+        return const NewsFetchResult(success: true, count: 0, error: 'لا توجد أنميات بمواعيد مؤكدة حالياً.');
+      }
+
+      final savedNews = await loadNews();
+      final existingIds = savedNews.map((n) => n.malId).toSet();
+      final directory = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${directory.path}/anime_news_images');
+      if (!await imagesDir.exists()) await imagesDir.create(recursive: true);
+
+      int added = 0;
+      for (int i = 0; i < filtered.length; i++) {
+        try {
+          final item = filtered[i];
+          final malId = item['malId'] as int;
+          if (existingIds.contains(malId)) continue; // موجود مسبقاً
+
+          onProgress(0.6 + (i / filtered.length) * 0.35, 'جلب (${i+1}/${filtered.length})', item['title']);
+
+          String? imagePath;
+          final imgUrl = item['imageUrl'] as String?;
+          if (imgUrl != null && imgUrl.isNotEmpty) {
+            try {
+              final imgRes = await http.get(Uri.parse(imgUrl)).timeout(const Duration(seconds: 10));
+              if (imgRes.statusCode == 200) {
+                final path = '${imagesDir.path}/news_${malId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+                await File(path).writeAsBytes(imgRes.bodyBytes);
+                imagePath = path;
+              }
+            } catch (_) {}
+          }
+
+          final news = AnimeNews(
+            id: 'news_$malId',
+            malId: malId,
+            title: item['title'] as String,
+            imageUrl: imgUrl,
+            imagePath: imagePath,
+            releaseDate: DateTime.parse(item['releaseDate']),
+            format: item['format'] as String? ?? '',
+            episodes: item['episodes'] as int? ?? 0,
+            genres: item['genres'] as String? ?? '',
+            studios: item['studios'] as String? ?? '',
+            synopsis: (item['synopsis'] as String? ?? '').replaceAll(RegExp(r'<[^>]*>'), ''), // إزالة HTML
+            score: (item['score'] as num?)?.toDouble(),
+            fetchedAt: DateTime.now(),
+          );
+
+          savedNews.add(news);
+          existingIds.add(malId);
+          added++;
+
+          // 🆕 حفظ فوري
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_prefsKey, jsonEncode(savedNews.map((n) => n.toJson()).toList()));
+          onItemFetched?.call(news); // إعلام الواجهة فوراً
+
+          if (i < filtered.length - 1) await Future.delayed(const Duration(milliseconds: 200));
+        } catch (_) {}
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_lastFetchKey, DateTime.now().toIso8601String());
+      onProgress(1.0, added > 0 ? 'اكتمل: $added جديد' : 'لا جديد', null);
+      return NewsFetchResult(success: true, count: added);
+
+    } catch (e) {
+      onProgress(1.0, 'خطأ: $e', null);
+      return NewsFetchResult(success: false, count: 0, error: e.toString());
+    }
+  }
 
   Future<List<AnimeNews>> loadNews() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey);
-    if (raw == null || raw.isEmpty) return [];
+    if (raw == null) return [];
     try {
-      final list = jsonDecode(raw) as List;
-      return list
-          .map((e) => AnimeNews.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } catch (_) {
-      return [];
-    }
+      return (jsonDecode(raw) as List).map((e) => AnimeNews.fromJson(Map<String, dynamic>.from(e))).toList();
+    } catch (_) { return []; }
   }
 
   Future<DateTime?> getLastFetch() async {
@@ -49,260 +252,12 @@ class AnimeNewsService {
     final existing = await loadNews();
     for (final n in existing) {
       if (n.imagePath != null && n.imagePath!.isNotEmpty) {
-        try {
-          final f = File(n.imagePath!);
-          if (await f.exists()) await f.delete();
-        } catch (_) {}
+        try { final f = File(n.imagePath!); if (await f.exists()) await f.delete(); } catch (_) {}
       }
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey);
     await prefs.remove(_lastFetchKey);
     return existing.length;
-  }
-
-  // 🆕 حفظ فوري لكل عنصر + الحفاظ على الأخبار القديمة + معالجة فشل منفصل
-  Future<NewsFetchResult> fetchUpcoming({
-    required void Function(double progress, String stage, String? title)
-        onProgress,
-    void Function(AnimeNews news)? onItemFetched,
-  }) async {
-    int newCount = 0;
-    int failedCount = 0;
-
-    try {
-      // 1. تحميل الأخبار الموجودة (لن تُفقد)
-      final savedNews = await loadNews();
-      final existingIds = savedNews.map((n) => n.malId).toSet();
-
-      onProgress(0.0, 'جارٍ الاتصال بالخادم...', null);
-
-      // 2. جلب الأنميات القادمة (بدون فشل كلي عند خطأ صفحة واحدة)
-      final allResults = <Map<String, dynamic>>[];
-      const maxPages = 3;
-
-      for (int page = 1; page <= maxPages; page++) {
-        onProgress(
-          0.02 + (page - 1) * 0.15,
-          'جلب الصفحة $page من $maxPages...',
-          null,
-        );
-        try {
-          final response = await http
-              .get(
-                Uri.parse('$_baseUrl/seasons/upcoming?page=$page&limit=25'),
-                headers: {'User-Agent': 'AnimeMemory/1.0'},
-              )
-              .timeout(const Duration(seconds: 30));
-
-          if (response.statusCode == 200) {
-            final data = jsonDecode(response.body) as Map<String, dynamic>;
-            final list = data['data'] as List? ?? [];
-            allResults.addAll(list.cast<Map<String, dynamic>>());
-          } else if (response.statusCode == 429) {
-            // Rate limited - انتظر وأعد
-            await Future.delayed(const Duration(seconds: 2));
-            try {
-              final retry = await http.get(
-                Uri.parse('$_baseUrl/seasons/upcoming?page=$page&limit=25'),
-                headers: {'User-Agent': 'AnimeMemory/1.0'},
-              );
-              if (retry.statusCode == 200) {
-                final data = jsonDecode(retry.body) as Map<String, dynamic>;
-                final list = data['data'] as List? ?? [];
-                allResults.addAll(list.cast<Map<String, dynamic>>());
-              }
-            } catch (_) {}
-          }
-          if (page < maxPages) {
-            await Future.delayed(const Duration(milliseconds: 450));
-          }
-        } catch (_) {
-          // تخطي الصفحة الفاشلة، تابع
-        }
-      }
-
-      if (allResults.isEmpty) {
-        onProgress(1.0, 'لا توجد بيانات', null);
-        return const NewsFetchResult(
-          success: false,
-          count: 0,
-          error: 'تعذر جلب البيانات من الخادم. جرّب لاحقاً.',
-        );
-      }
-
-      onProgress(0.55, 'تصفية الأنميات...', null);
-
-      // 3. تصفية
-      final now = DateTime.now();
-      final filtered = <Map<String, dynamic>>[];
-      final seenIds = <int>{};
-
-      for (final anime in allResults) {
-        final aired = anime['aired'] as Map<String, dynamic>?;
-        final fromStr = aired?['from'] as String?;
-        if (fromStr == null || fromStr.isEmpty) continue;
-
-        DateTime? releaseDate;
-        try {
-          releaseDate = DateTime.parse(fromStr);
-        } catch (_) {
-          continue;
-        }
-
-        if (!releaseDate.isAfter(now)) continue;
-
-        final malId = (anime['mal_id'] as num?)?.toInt();
-        if (malId == null) continue;
-        if (seenIds.contains(malId)) continue;
-        seenIds.add(malId);
-
-        filtered.add(anime);
-      }
-
-      // ترتيب حسب أقرب موعد
-      filtered.sort((a, b) {
-        try {
-          final aDate = DateTime.parse(a['aired']['from'] as String);
-          final bDate = DateTime.parse(b['aired']['from'] as String);
-          return aDate.compareTo(bDate);
-        } catch (_) {
-          return 0;
-        }
-      });
-
-      // 4. تحميل الصور + حفظ فوري لكل عنصر
-      final directory = await getApplicationDocumentsDirectory();
-      final imagesDir = Directory('${directory.path}/anime_news_images');
-      if (!await imagesDir.exists()) await imagesDir.create(recursive: true);
-
-      for (int i = 0; i < filtered.length; i++) {
-        try {
-          final anime = filtered[i];
-          final malId = (anime['mal_id'] as num).toInt();
-          final title = anime['title'] as String? ??
-              anime['title_english'] as String? ??
-              'بدون اسم';
-
-          // تخطي المحفوظ مسبقاً
-          if (existingIds.contains(malId)) {
-            onProgress(
-              0.6 + (i / filtered.length) * 0.35,
-              'موجود مسبقاً (${i + 1}/${filtered.length})',
-              title,
-            );
-            continue;
-          }
-
-          final itemProgress = 0.6 + (i / filtered.length) * 0.35;
-          onProgress(
-            itemProgress,
-            'جديد (${i + 1}/${filtered.length})',
-            title,
-          );
-
-          // تحميل الصورة
-          String? imageUrl;
-          String? imagePath;
-          final images = anime['images'] as Map<String, dynamic>?;
-          final jpg = images?['jpg'] as Map<String, dynamic>?;
-          imageUrl = jpg?['large_image_url'] as String? ??
-              jpg?['image_url'] as String?;
-
-          if (imageUrl != null && imageUrl.isNotEmpty) {
-            try {
-              final imgRes = await http
-                  .get(Uri.parse(imageUrl),
-                      headers: {'User-Agent': 'AnimeMemory/1.0'})
-                  .timeout(const Duration(seconds: 15));
-              if (imgRes.statusCode == 200) {
-                final path =
-                    '${imagesDir.path}/news_${malId}_${DateTime.now().microsecondsSinceEpoch}.jpg';
-                final file = File(path);
-                await file.writeAsBytes(imgRes.bodyBytes);
-                imagePath = path;
-              }
-            } catch (_) {}
-          }
-
-          final aired = anime['aired'] as Map<String, dynamic>;
-          final releaseDate = DateTime.parse(aired['from'] as String);
-
-          final genresList = (anime['genres'] as List?)
-                  ?.map((g) => (g as Map)['name'] as String?)
-                  .where((g) => g != null)
-                  .cast<String>()
-                  .toList() ??
-              [];
-
-          final studiosList = (anime['studios'] as List?)
-                  ?.map((s) => (s as Map)['name'] as String?)
-                  .where((s) => s != null)
-                  .cast<String>()
-                  .toList() ??
-              [];
-
-          final newsItem = AnimeNews(
-            id: 'news_$malId',
-            malId: malId,
-            title: title,
-            imageUrl: imageUrl,
-            imagePath: imagePath,
-            releaseDate: releaseDate,
-            format: anime['type'] as String? ?? '',
-            episodes: (anime['episodes'] as num?)?.toInt() ?? 0,
-            genres: genresList.join('، '),
-            studios: studiosList.join('، '),
-            synopsis: (anime['synopsis'] as String? ?? '').trim(),
-            score: (anime['score'] as num?)?.toDouble(),
-            fetchedAt: DateTime.now(),
-          );
-
-          // 🆕 الحفظ الفوري لكل عنصر
-          savedNews.add(newsItem);
-          existingIds.add(malId);
-          newCount++;
-
-          final prefs = await SharedPreferences.getInstance();
-          final encoded =
-              jsonEncode(savedNews.map((n) => n.toJson()).toList());
-          await prefs.setString(_prefsKey, encoded);
-          await prefs.setString(
-              _lastFetchKey, DateTime.now().toIso8601String());
-
-          // 🆕 إعلام الواجهة بالعنصر الجديد
-          onItemFetched?.call(newsItem);
-
-          if (i < filtered.length - 1) {
-            await Future.delayed(const Duration(milliseconds: 100));
-          }
-        } catch (_) {
-          failedCount++;
-          // متابعة العنصر التالي
-        }
-      }
-
-      onProgress(
-        1.0,
-        newCount > 0
-            ? 'اكتمل: $newCount جديد'
-            : 'لا توجد أخبار جديدة',
-        null,
-      );
-
-      return NewsFetchResult(
-        success: true,
-        count: newCount,
-        failed: failedCount,
-      );
-    } catch (e) {
-      onProgress(1.0, 'فشل: $e', null);
-      return NewsFetchResult(
-        success: false,
-        count: newCount,
-        failed: failedCount,
-        error: 'حدث خطأ: $e',
-      );
-    }
   }
 }
