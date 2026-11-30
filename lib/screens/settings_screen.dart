@@ -1378,10 +1378,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // اختبار المصادر
+  // 🆕 اختبار المصادر (نسخة محدثة تستقبل String? من testSource)
   // ══════════════════════════════════════════════════════════════
   Future<void> _testNewsSource(String source) async {
     final name = source == 'anilist' ? 'AniList' : 'Kitsu';
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -1395,10 +1396,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
 
-    final ok = await AnimeNewsService().testSource(source);
+    final error = await AnimeNewsService().testSource(source);
 
     if (!mounted) return;
     Navigator.pop(context);
+
+    final ok = error == null;
 
     await showDialog(
       context: context,
@@ -1408,12 +1411,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Icon(ok ? Icons.check_circle : Icons.error,
               color: ok ? Colors.greenAccent : Colors.redAccent),
           const SizedBox(width: 8),
-          Text(ok ? '$name يعمل ✅' : '$name لا يستجيب ❌'),
+          Expanded(
+            child: Text(ok ? '$name يعمل ✅' : '$name لا يستجيب ❌',
+                style: const TextStyle(fontSize: 15)),
+          ),
         ]),
         content: Text(
           ok
               ? 'المصدر $name يستجيب بشكل جيد ويمكن استخدامه لجلب الأخبار.'
-              : 'المصدر $name لا يستجيب حالياً. جرب المصدر الآخر أو تحقق من اتصالك.',
+              : 'سبب الفشل:\n$error',
           style: const TextStyle(height: 1.6),
         ),
         actions: [
@@ -1427,12 +1433,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 جلب الأخبار باستخدام NewsFetchManager
+  // جلب الأخبار عبر NewsFetchManager
   // ══════════════════════════════════════════════════════════════
   void _fetchAnimeNews() {
     final manager = NewsFetchManager();
 
-    // إذا كانت قيد التشغيل، اذهب للشاشة فقط
     if (manager.isRunning) {
       Navigator.push(
         context,
@@ -1441,11 +1446,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    // ابدأ الجلب (fire-and-forget)
     manager.start();
     AppEvents.fire('news_fetch_started');
 
-    // انتقل فوراً لشاشة الأخبار
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AnimeNewsScreen()),
@@ -1981,9 +1984,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
 
-            // ═══════════════════════════════════════════════
-            // قسم أخبار الأنمي مع اختيار المصدر والاختبار
-            // ═══════════════════════════════════════════════
+            // قسم أخبار الأنمي
             _buildSection(
               id: 'news',
               title: 'أخبار الأنمي',
