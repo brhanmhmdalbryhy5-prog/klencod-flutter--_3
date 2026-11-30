@@ -26,9 +26,9 @@ class AnimeNewsService {
   static const String _sourceKey = 'anime_news_source';
 
   static const Map<String, String> _headers = {
-    'User-Agent': 'AnimeMemoryApp/1.0 (Flutter; Android)',
     'Content-Type': 'application/json',
     'Accept': 'application/json',
+    'User-Agent': 'AnimeMemoryApp/1.0 (Flutter; Android)',
   };
 
   Future<String> getSource() async {
@@ -42,12 +42,12 @@ class AnimeNewsService {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // اختبار مصدر (يُرجع null إذا نجح، أو نص السبب إذا فشل)
+  // اختبار مصدر — يُرجع null عند النجاح أو نص السبب عند الفشل
   // ══════════════════════════════════════════════════════════════
   Future<String?> testSource(String source) async {
     try {
       if (source == 'anilist') {
-        const query = '''
+        const query = r'''
         query {
           Page(page: 1, perPage: 1) {
             media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
@@ -64,17 +64,19 @@ class AnimeNewsService {
             )
             .timeout(const Duration(seconds: 15));
 
-        if (res.statusCode == 200) return null;
-        if (res.statusCode == 400) {
-          return 'طلب غير صالح (400)\nالرسالة: ${res.body}';
+        if (res.statusCode == 200) {
+          // تحقق من وجود أخطاء GraphQL داخل الرد
+          try {
+            final data = jsonDecode(res.body);
+            if (data['errors'] != null) {
+              return 'رد GraphQL بأخطاء:\n${res.body}';
+            }
+          } catch (_) {}
+          return null;
         }
-        if (res.statusCode == 403) {
-          return 'مرفوض (403) - IP محظور مؤقتاً من Cloudflare';
-        }
-        if (res.statusCode == 429) {
-          return 'طلبات كثيرة (429) - انتظر دقيقة وحاول مجدداً';
-        }
-        return 'فشل الاتصال بكود: ${res.statusCode}';
+
+        // عرض تفصيلي للخطأ
+        return 'كود ${res.statusCode}\n${_truncate(res.body, 500)}';
       } else {
         final res = await http
             .get(
@@ -88,22 +90,23 @@ class AnimeNewsService {
             .timeout(const Duration(seconds: 15));
 
         if (res.statusCode == 200) return null;
-        return 'فشل الاتصال بكود: ${res.statusCode}';
+        return 'كود ${res.statusCode}\n${_truncate(res.body, 500)}';
       }
     } catch (e) {
-      return 'تعذر الاتصال بالشبكة: $e';
+      return 'خطأ شبكة: $e';
     }
   }
 
+  String _truncate(String s, int max) =>
+      s.length > max ? '${s.substring(0, max)}...' : s;
+
   // ══════════════════════════════════════════════════════════════
-  // جلب من AniList
-  // - نجلب صفحتين (50 نتيجة) من الأنميات القادمة الأكثر شعبية
-  // - الفلترة بالتاريخ محلياً (لا نستخدم startDate_greater)
+  // جلب من AniList — الاستعلام صحيح الآن (بدون isMain)
   // ══════════════════════════════════════════════════════════════
   Future<List<Map<String, dynamic>>> _fetchAniList() async {
-    const query = '''
-    query(\$page: Int) {
-      Page(page: \$page, perPage: 25) {
+    const query = r'''
+    query($page: Int) {
+      Page(page: $page, perPage: 25) {
         media(
           type: ANIME,
           status: NOT_YET_RELEASED,
@@ -114,8 +117,11 @@ class AnimeNewsService {
           title { romaji english native }
           coverImage { large extraLarge }
           startDate { year month day }
-          format episodes description
-          genres studios(isMain: true) { nodes { name } }
+          format
+          episodes
+          description
+          genres
+          studios { nodes { name } }
           averageScore
         }
       }
@@ -137,12 +143,17 @@ class AnimeNewsService {
             .timeout(const Duration(seconds: 25));
 
         if (res.statusCode != 200) {
-          // تسجيل الخطأ في الكونسول للتشخيص
           print('AniList Error (page $page): ${res.statusCode} - ${res.body}');
           break;
         }
 
-        final data = jsonDecode(res.body)['data']?['Page']?['media'] as List?;
+        final decoded = jsonDecode(res.body);
+        if (decoded['errors'] != null) {
+          print('AniList GraphQL Errors: ${decoded['errors']}');
+          break;
+        }
+
+        final data = decoded['data']?['Page']?['media'] as List?;
         if (data == null || data.isEmpty) break;
 
         allResults.addAll(data.cast<Map<String, dynamic>>());
@@ -156,7 +167,6 @@ class AnimeNewsService {
       }
     }
 
-    // تحويل النتائج + فلترة الأنميات التي ليس لها تاريخ
     final result = <Map<String, dynamic>>[];
     for (final m in allResults) {
       try {
@@ -171,27 +181,37 @@ class AnimeNewsService {
 
         final title = m['title'];
         final titleStr = (title is Map)
-            ? (title['english'] ?? title['romaji'] ?? title['native'] ?? 'بدون اسم') as String
+            ? (title['english'] ??
+                title['romaji'] ??
+                title['native'] ??
+                'بدون اسم') as String
             : 'بدون اسم';
+
+        final studiosNodes = m['studios']?['nodes'] as List?;
+        final studiosStr = studiosNodes
+                ?.map((s) => s['name'])
+                .whereType<String>()
+                .join('، ') ??
+            '';
 
         result.add({
           'malId': m['id'],
           'title': titleStr,
-          'imageUrl': m['coverImage']?['extraLarge'] ?? m['coverImage']?['large'],
+          'imageUrl': m['coverImage']?['extraLarge'] ??
+              m['coverImage']?['large'],
           'releaseDate': dateStr,
           'format': m['format'] ?? '',
           'episodes': m['episodes'] ?? 0,
           'genres': (m['genres'] as List?)?.join('، ') ?? '',
-          'studios': (m['studios']?['nodes'] as List?)
-                  ?.map((s) => s['name'])
-                  .join('، ') ??
-              '',
+          'studios': studiosStr,
           'synopsis': m['description'] ?? '',
           'score': (m['averageScore'] as num?)?.toDouble() != null
               ? (m['averageScore'] as num).toDouble() / 10
               : null,
         });
-      } catch (_) {}
+      } catch (e) {
+        print('AniList mapping error: $e');
+      }
     }
 
     return result;
@@ -227,8 +247,8 @@ class AnimeNewsService {
               titles?['en'] ??
               titles?['en_jp'] ??
               'بدون اسم',
-          'imageUrl':
-              attr['posterImage']?['large'] ?? attr['posterImage']?['medium'],
+          'imageUrl': attr['posterImage']?['large'] ??
+              attr['posterImage']?['medium'],
           'releaseDate': dateStr,
           'format': attr['subtype']?.toString().toUpperCase() ?? '',
           'episodes': attr['episodeCount'] ?? 0,
@@ -278,7 +298,6 @@ class AnimeNewsService {
         );
       }
 
-      // Fallback تلقائي
       if (results.isEmpty) {
         final fallback = source == 'anilist' ? 'kitsu' : 'anilist';
         final fallbackName = fallback == 'anilist' ? 'AniList' : 'Kitsu';
@@ -300,7 +319,8 @@ class AnimeNewsService {
         return const NewsFetchResult(
           success: false,
           count: 0,
-          error: 'فشل جلب الأخبار من جميع المصادر. تحقق من اتصالك أو جرّب لاحقاً.',
+          error:
+              'فشل جلب الأخبار من جميع المصادر. تحقق من اتصالك أو جرّب لاحقاً.',
         );
       }
 
@@ -313,13 +333,11 @@ class AnimeNewsService {
         if (dateStr == null || dateStr.isEmpty) continue;
         try {
           final dt = DateTime.parse(dateStr);
-          // فقط المستقبل
           if (dt.isBefore(now)) continue;
           filtered.add(item);
         } catch (_) {}
       }
 
-      // ترتيب حسب التاريخ (الأقرب أولاً)
       filtered.sort((a, b) {
         try {
           final dA = DateTime.parse(a['releaseDate'] as String);
@@ -378,12 +396,7 @@ class AnimeNewsService {
             continue;
           }
 
-          onProgress(
-            i + 1,
-            total,
-            'جلب ${i + 1}/$total',
-            title,
-          );
+          onProgress(i + 1, total, 'جلب ${i + 1}/$total', title);
 
           String? imagePath;
           final imgUrl = item['imageUrl'] as String?;
@@ -446,9 +459,7 @@ class AnimeNewsService {
         total,
         added > 0
             ? '✅ اكتمل: $added جديد${failed > 0 ? " • $failed فشل" : ""}'
-            : (failed > 0
-                ? '⚠️ $failed فشل'
-                : 'لا يوجد جديد'),
+            : (failed > 0 ? '⚠️ $failed فشل' : 'لا يوجد جديد'),
         null,
       );
 
