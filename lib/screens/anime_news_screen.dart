@@ -7,6 +7,8 @@ import '../main.dart';
 import '../models/anime_news.dart';
 import '../services/anime_news_service.dart';
 import '../services/news_fetch_manager.dart';
+import '../widgets/live_countdown.dart';
+import 'anime_news_details_screen.dart';
 
 class AnimeNewsScreen extends StatefulWidget {
   const AnimeNewsScreen({super.key});
@@ -46,7 +48,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
     _manager.start();
     AppEvents.fire('news_fetch_started');
 
-    // بعد ثانيتين، حدّث القائمة لالتقاط العناصر الجديدة
     await Future.delayed(const Duration(seconds: 2));
     if (mounted) _load();
   }
@@ -118,7 +119,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // 🆕 شريط الحالة الذكي
                 ValueListenableBuilder<NewsProgress?>(
                   valueListenable: _manager.progress,
                   builder: (context, p, _) {
@@ -126,7 +126,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                     return _buildStatusCard(p, primaryColor);
                   },
                 ),
-
                 Expanded(
                   child: _news.isEmpty
                       ? _buildEmptyState(primaryColor)
@@ -146,10 +145,9 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 بطاقة الحالة الذكية
+  // بطاقة الحالة الذكية
   // ══════════════════════════════════════════════════════════════
   Widget _buildStatusCard(NewsProgress p, Color primaryColor) {
-    // إذا كانت قيد التشغيل
     if (p.running) {
       return Container(
         margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
@@ -207,8 +205,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                 value: p.total > 0 ? p.percent : null,
                 minHeight: 8,
                 backgroundColor: Colors.white12,
-                valueColor:
-                    AlwaysStoppedAnimation<Color>(primaryColor),
+                valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
               ),
             ),
             const SizedBox(height: 8),
@@ -228,11 +225,9 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                   ),
                 ),
                 if (p.eta.inSeconds > 0)
-                  Text(
-                    '~${p.eta.inSeconds}ث',
-                    style: const TextStyle(
-                        color: Colors.cyan, fontSize: 11),
-                  ),
+                  Text('~${p.eta.inSeconds}ث',
+                      style: const TextStyle(
+                          color: Colors.cyan, fontSize: 11)),
               ],
             ),
             if (p.currentTitle != null && p.currentTitle!.isNotEmpty) ...[
@@ -250,7 +245,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
       );
     }
 
-    // إذا كانت منتهية منذ قريب (<24 ساعة)
     if (p.done && p.finishedAt != null) {
       final age = DateTime.now().difference(p.finishedAt!);
       if (age.inHours > 24) return const SizedBox.shrink();
@@ -311,14 +305,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
                     '${p.speed.toStringAsFixed(1)}/ث', Colors.amber),
               ],
             ),
-            if (p.failed > 0 && p.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                '${p.errors.length} خطأ',
-                style: const TextStyle(
-                    color: Colors.redAccent, fontSize: 11),
-              ),
-            ],
           ],
         ),
       );
@@ -382,167 +368,185 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen> {
     );
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // بطاقة الخبر (قابلة للنقر)
+  // ══════════════════════════════════════════════════════════════
   Widget _buildNewsCard(AnimeNews news, Color primaryColor) {
     final hasImage = news.imagePath != null &&
         File(news.imagePath!).existsSync();
     final isSoon = news.isSoon;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1B1F28),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSoon
-              ? Colors.orangeAccent.withOpacity(0.6)
-              : primaryColor.withOpacity(0.3),
-          width: isSoon ? 2 : 1,
-        ),
-        boxShadow: [
-          if (isSoon)
-            BoxShadow(
-              color: Colors.orangeAccent.withOpacity(0.3),
-              blurRadius: 15,
-              spreadRadius: 2,
-            )
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: hasImage
-                  ? Image.file(
-                      File(news.imagePath!),
-                      width: 80,
-                      height: 110,
-                      fit: BoxFit.cover,
-                    )
-                  : Container(
-                      width: 80,
-                      height: 110,
-                      color: primaryColor.withOpacity(0.2),
-                      child: Icon(Icons.movie, color: primaryColor),
-                    ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AnimeNewsDetailsScreen(news: news),
+              ),
+            );
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF1B1F28),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isSoon
+                    ? Colors.orangeAccent.withOpacity(0.6)
+                    : primaryColor.withOpacity(0.3),
+                width: isSoon ? 2 : 1,
+              ),
+              boxShadow: [
+                if (isSoon)
+                  BoxShadow(
+                    color: Colors.orangeAccent.withOpacity(0.3),
+                    blurRadius: 15,
+                    spreadRadius: 2,
+                  )
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    news.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: hasImage
+                        ? Image.file(
+                            File(news.imagePath!),
+                            width: 80,
+                            height: 110,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            width: 80,
+                            height: 110,
+                            color: primaryColor.withOpacity(0.2),
+                            child: Icon(Icons.movie, color: primaryColor),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          news.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(Icons.calendar_today,
+                                size: 13,
+                                color: isSoon
+                                    ? Colors.orangeAccent
+                                    : Colors.cyan),
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatDate(news.releaseDate),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isSoon
+                                    ? Colors.orangeAccent
+                                    : Colors.cyan,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            // 🆕 عداد تنازلي حي
+                            LiveCountdown(
+                              targetDate: news.releaseDate,
+                              compact: true,
+                              color: isSoon
+                                  ? Colors.orangeAccent
+                                  : Colors.cyan,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        if (news.format.isNotEmpty || news.episodes > 0)
+                          Text(
+                            '${news.format}${news.episodes > 0 ? " • ${news.episodes} حلقة" : ""}',
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.white54),
+                          ),
+                        if (news.studios.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '🎬 ${news.studios}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.white60),
+                          ),
+                        ],
+                        if (news.genres.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: news.genres
+                                .split('،')
+                                .take(3)
+                                .map((g) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            primaryColor.withOpacity(0.15),
+                                        borderRadius:
+                                            BorderRadius.circular(6),
+                                        border: Border.all(
+                                            color: primaryColor
+                                                .withOpacity(0.3)),
+                                      ),
+                                      child: Text(
+                                        g.trim(),
+                                        style: const TextStyle(
+                                            fontSize: 9,
+                                            color: Colors.white70),
+                                      ),
+                                    ))
+                                .toList(),
+                          ),
+                        ],
+                        if (news.synopsis.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            news.synopsis,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 10,
+                                color: Colors.white38,
+                                height: 1.4),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    Icon(Icons.calendar_today,
-                        size: 13,
-                        color: isSoon
-                            ? Colors.orangeAccent
-                            : Colors.cyan),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatDate(news.releaseDate),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isSoon
-                            ? Colors.orangeAccent
-                            : Colors.cyan,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: isSoon
-                            ? Colors.orangeAccent.withOpacity(0.2)
-                            : Colors.white12,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        news.timeRemainingText,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: isSoon
-                              ? Colors.orangeAccent
-                              : Colors.white70,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 6),
-                  if (news.format.isNotEmpty || news.episodes > 0)
-                    Text(
-                      '${news.format}${news.episodes > 0 ? " • ${news.episodes} حلقة" : ""}',
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.white54),
-                    ),
-                  if (news.studios.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      '🎬 ${news.studios}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.white60),
-                    ),
-                  ],
-                  if (news.genres.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: news.genres
-                          .split('،')
-                          .take(3)
-                          .map((g) => Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: primaryColor.withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                      color:
-                                          primaryColor.withOpacity(0.3)),
-                                ),
-                                child: Text(
-                                  g.trim(),
-                                  style: const TextStyle(
-                                      fontSize: 9,
-                                      color: Colors.white70),
-                                ),
-                              ))
-                          .toList(),
-                    ),
-                  ],
-                  if (news.synopsis.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      news.synopsis,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 10,
-                          color: Colors.white38,
-                          height: 1.4),
-                    ),
-                  ],
+                  // سهم يدل على إمكانية النقر
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, top: 40),
+                    child: Icon(Icons.arrow_forward_ios,
+                        size: 14, color: Colors.white38),
+                  ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
