@@ -23,7 +23,14 @@ class NewsFetchResult {
 class AnimeNewsService {
   static const String _prefsKey = 'anime_news_data';
   static const String _lastFetchKey = 'anime_news_last_fetch';
-  static const String _sourceKey = 'anime_news_source'; // 'anilist' أو 'kitsu'
+  static const String _sourceKey = 'anime_news_source';
+
+  // 🆕 ترويسة تعريف التطبيق لحل مشكلة الحظر
+  static const Map<String, String> _headers = {
+    'User-Agent': 'AnimeMemoryApp/1.0 (Flutter; Android)',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  };
 
   Future<String> getSource() async {
     final prefs = await SharedPreferences.getInstance();
@@ -35,22 +42,40 @@ class AnimeNewsService {
     await prefs.setString(_sourceKey, source);
   }
 
-  // تجربة مصدر محدد فقط دون جلب كامل (لأغراض التحقق)
-  Future<bool> testSource(String source) async {
+  // 🆕 دالة اختبار محسنة لتعطيك سبب الفشل الحقيقي
+  Future<String?> testSource(String source) async {
     try {
-      if (source == 'anilist') {
-        final res = await _fetchAniList();
-        return res.isNotEmpty;
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      const query = '''
+      query(\$now: Int) {
+        Page(page: 1, perPage: 1) {
+          media(type: ANIME, status: NOT_YET_RELEASED, startDate_greater: \$now) {
+            id
+            title { romaji english native }
+          }
+        }
+      }''';
+
+      final res = await http.post(
+        Uri.parse('https://graphql.anilist.co'),
+        headers: _headers,
+        body: jsonEncode({'query': query, 'variables': {'now': now}}),
+      ).timeout(const Duration(seconds: 15));
+
+      if (res.statusCode == 200) {
+        return null; // نجاح
+      } else if (res.statusCode == 403) {
+        return 'مرفوض (403) - قد يكون IP التطبيق محظوراً مؤقتاً من Cloudflare';
+      } else if (res.statusCode == 429) {
+        return 'طلبات كثيرة (429) - انتظر دقيقة وحاول مجدداً';
       } else {
-        final res = await _fetchKitsu();
-        return res.isNotEmpty;
+        return 'فشل الاتصال بكود: ${res.statusCode}';
       }
-    } catch (_) {
-      return false;
+    } catch (e) {
+      return 'تعذر الاتصال بالشبكة: $e';
     }
   }
 
-  // جلب من AniList
   Future<List<Map<String, dynamic>>> _fetchAniList() async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     const query = '''
@@ -67,9 +92,10 @@ class AnimeNewsService {
         }
       }
     }''';
+
     final res = await http.post(
       Uri.parse('https://graphql.anilist.co'),
-      headers: {'Content-Type': 'application/json'},
+      headers: _headers, // 🆕 هنا تم إضافة الترويسة
       body: jsonEncode({'query': query, 'variables': {'now': now}}),
     ).timeout(const Duration(seconds: 25));
 
@@ -104,12 +130,14 @@ class AnimeNewsService {
     }).toList();
   }
 
-  // جلب من Kitsu (احتياطي)
   Future<List<Map<String, dynamic>>> _fetchKitsu() async {
     final res = await http.get(
       Uri.parse(
           'https://kitsu.app/api/edge/anime?filter[status]=upcoming&page[limit]=30&sort=popularityRank'),
-      headers: {'Accept': 'application/vnd.api+json'},
+      headers: {
+        'Accept': 'application/vnd.api+json',
+        'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)',
+      },
     ).timeout(const Duration(seconds: 25));
 
     if (res.statusCode != 200) return [];
@@ -142,13 +170,6 @@ class AnimeNewsService {
     }).toList();
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 fetchUpcoming الجديد — يدعم:
-  //   - onProgress(int current, int total, String stage, String? title)
-  //   - isCancelled callback للإلغاء
-  //   - إحصائيات مفصلة (added / failed / skipped)
-  //   - حفظ فوري لكل عنصر
-  // ══════════════════════════════════════════════════════════════
   Future<NewsFetchResult> fetchUpcoming({
     required void Function(
       int current,
@@ -179,7 +200,6 @@ class AnimeNewsService {
         );
       }
 
-      // Fallback تلقائي
       if (results.isEmpty) {
         final fallback = source == 'anilist' ? 'kitsu' : 'anilist';
         final fallbackName = fallback == 'anilist' ? 'AniList' : 'Kitsu';
@@ -201,13 +221,12 @@ class AnimeNewsService {
         return const NewsFetchResult(
           success: false,
           count: 0,
-          error: 'فشل جلب الأخبار من جميع المصادر. تحقق من اتصالك.',
+          error: 'فشل جلب الأخبار من جميع المصادر. تحقق من اتصالك أو جرّب لاحقاً.',
         );
       }
 
       onProgress(0, results.length, 'تصفية الأنميات القادمة...', null);
 
-      // تصفية: فقط الأنميات ذات المواعيد المستقبلية
       final now = DateTime.now();
       final filtered = <Map<String, dynamic>>[];
       for (final item in results) {
@@ -220,7 +239,6 @@ class AnimeNewsService {
         } catch (_) {}
       }
 
-      // ترتيب حسب التاريخ (الأقرب أولاً)
       filtered.sort((a, b) {
         try {
           final dA = DateTime.parse(a['releaseDate'] as String);
@@ -253,7 +271,6 @@ class AnimeNewsService {
       int skipped = 0;
 
       for (int i = 0; i < filtered.length; i++) {
-        // فحص الإلغاء قبل كل عنصر
         if (isCancelled?.call() == true) {
           onProgress(i, total, 'تم الإلغاء عند ${i}/${total}', null);
           return NewsFetchResult(
@@ -269,7 +286,6 @@ class AnimeNewsService {
           final malId = item['malId'] as int;
           final title = item['title'] as String? ?? '';
 
-          // موجود مسبقاً → تخطي
           if (existingIds.contains(malId)) {
             skipped++;
             onProgress(
@@ -288,13 +304,14 @@ class AnimeNewsService {
             title,
           );
 
-          // تحميل الصورة
           String? imagePath;
           final imgUrl = item['imageUrl'] as String?;
           if (imgUrl != null && imgUrl.isNotEmpty) {
             try {
               final imgRes = await http
-                  .get(Uri.parse(imgUrl))
+                  .get(Uri.parse(imgUrl), headers: {
+                    'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)',
+                  })
                   .timeout(const Duration(seconds: 10));
               if (imgRes.statusCode == 200) {
                 final path =
@@ -326,7 +343,6 @@ class AnimeNewsService {
           existingIds.add(malId);
           added++;
 
-          // حفظ فوري لكل عنصر
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(
             _prefsKey,
@@ -342,7 +358,6 @@ class AnimeNewsService {
         }
       }
 
-      // حفظ آخر وقت جلب
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_lastFetchKey, DateTime.now().toIso8601String());
 
