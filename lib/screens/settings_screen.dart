@@ -43,6 +43,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _cinematicEnabled = false;
   bool _autoCompressVideos = false;
 
+  // 🆕 مصدر الأخبار
+  String _newsSource = 'anilist';
+
   final Set<String> _expandedSections = {'customization'};
 
   final AnimeApiService apiService = AnimeApiService();
@@ -74,6 +77,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       _cinematicEnabled = prefs.getBool('anime_cinematic_enabled') ?? false;
       _autoCompressVideos = prefs.getBool('auto_compress_videos') ?? false;
+
+      _newsSource = prefs.getString('anime_news_source') ?? 'anilist';
     });
   }
 
@@ -116,9 +121,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppEvents.fire('settings_changed');
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 اختيار الأنميات المرئية في "استمر في المشاهدة"
-  // ══════════════════════════════════════════════════════════════
   Future<void> _openAnimeSelector() async {
     final allAnimes = await storage.loadAnimes();
     final inProgress = allAnimes.where((a) {
@@ -135,7 +137,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    // ترتيب أبجدي
     inProgress.sort((a, b) =>
         a.title.toLowerCase().compareTo(b.title.toLowerCase()));
 
@@ -1375,6 +1376,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _runAction(action: () => bulkService.downloadAllScenes());
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 اختبار المصادر
+  // ══════════════════════════════════════════════════════════════
+  Future<void> _testNewsSource(String source) async {
+    final name = source == 'anilist' ? 'AniList' : 'Kitsu';
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F28),
+        content: Row(children: [
+          const CircularProgressIndicator(),
+          const SizedBox(width: 16),
+          Expanded(child: Text('جارٍ اختبار $name...')),
+        ]),
+      ),
+    );
+
+    final ok = await AnimeNewsService().testSource(source);
+
+    if (!mounted) return;
+    Navigator.pop(context);
+
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F28),
+        title: Row(children: [
+          Icon(ok ? Icons.check_circle : Icons.error,
+              color: ok ? Colors.greenAccent : Colors.redAccent),
+          const SizedBox(width: 8),
+          Text(ok ? '$name يعمل ✅' : '$name لا يستجيب ❌'),
+        ]),
+        content: Text(
+          ok
+              ? 'المصدر $name يستجيب بشكل جيد ويمكن استخدامه لجلب الأخبار.'
+              : 'المصدر $name لا يستجيب حالياً. جرب المصدر الآخر أو تحقق من اتصالك بالإنترنت.',
+          style: const TextStyle(height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('حسناً'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _fetchAnimeNews() async {
     final progressNotifier = ValueNotifier<double>(0.0);
     final stageNotifier = ValueNotifier<String>('جارٍ التحضير...');
@@ -1840,7 +1890,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 const SizedBox(height: 8),
-                // 🆕 زر اختيار الأنميات المرئية
                 _settingsTile(
                   icon: Icons.checklist,
                   color: Colors.tealAccent,
@@ -2011,6 +2060,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
 
+            // ═══════════════════════════════════════════════
+            // 🆕 قسم أخبار الأنمي مع اختيار المصدر
+            // ═══════════════════════════════════════════════
             _buildSection(
               id: 'news',
               title: 'أخبار الأنمي',
@@ -2018,6 +2070,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.newspaper,
               color: Colors.cyan,
               children: [
+                // اختيار المصدر
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.source,
+                      color: Colors.cyan, size: 20),
+                  title: const Text('مصدر الأخبار',
+                      style: TextStyle(fontSize: 13)),
+                  subtitle: Text(
+                    _newsSource == 'anilist'
+                        ? 'AniList (موصى به - مواعيد دقيقة)'
+                        : 'Kitsu (احتياطي)',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  trailing: DropdownButton<String>(
+                    value: _newsSource,
+                    dropdownColor: const Color(0xFF1B1F28),
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'anilist',
+                          child: Text('AniList',
+                              style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(
+                          value: 'kitsu',
+                          child: Text('Kitsu',
+                              style: TextStyle(fontSize: 12))),
+                    ],
+                    onChanged: (v) async {
+                      if (v != null) {
+                        await AnimeNewsService().setSource(v);
+                        final prefs =
+                            await SharedPreferences.getInstance();
+                        await prefs.setString('anime_news_source', v);
+                        setState(() => _newsSource = v);
+                        AppEvents.fire('settings_changed');
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // أزرار الاختبار
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.cyan,
+                            side: const BorderSide(color: Colors.cyan),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10),
+                          ),
+                          icon: const Icon(Icons.check_circle_outline,
+                              size: 16),
+                          label: const Text('اختبار AniList',
+                              style: TextStyle(fontSize: 11)),
+                          onPressed: () =>
+                              _testNewsSource('anilist'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.purpleAccent,
+                            side: const BorderSide(
+                                color: Colors.purpleAccent),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10),
+                          ),
+                          icon: const Icon(Icons.check_circle_outline,
+                              size: 16),
+                          label: const Text('اختبار Kitsu',
+                              style: TextStyle(fontSize: 11)),
+                          onPressed: () => _testNewsSource('kitsu'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _settingsTile(
                   icon: Icons.download,
                   color: Colors.cyan,
@@ -2133,7 +2267,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: const Color(0xFF35B77A),
                     title: 'إنشاء نسخة احتياطية شاملة',
                     subtitle:
-                        'كل شيء (بيانات + صور + شخصيات + مشاهد + فيديوهات)',
+                        'كل شيء (بيانات + صور + شخصيات + مشاهد + فيديوهات + أخبار)',
                     trailing: const Icon(Icons.chevron_left,
                         color: Colors.white38),
                     onTap: () => runBackupAction(restore: false)),
