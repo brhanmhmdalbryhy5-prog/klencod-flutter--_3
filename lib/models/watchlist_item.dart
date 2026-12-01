@@ -1,3 +1,5 @@
+import '../models/anime_extra.dart';
+
 class WatchlistItem {
   final String id;
   String title;
@@ -19,8 +21,8 @@ class WatchlistItem {
   DateTime? releaseDate;
   DateTime addedAt;
   String? notes;
-  int priority; // 0=منخفضة, 1=متوسطة, 2=عالية
-  String status; // 'planned', 'watching', 'paused', 'dropped'
+  int priority;
+  String status;
   List<String> customTags;
   int openCount;
 
@@ -191,6 +193,26 @@ class WatchlistItem {
       status: status ?? this.status,
       customTags: customTags ?? this.customTags,
       openCount: openCount ?? this.openCount,
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// Factory — تحويل RecommendationItem إلى WatchlistItem
+// ══════════════════════════════════════════════════════════════
+class WatchlistItemFactory {
+  static WatchlistItem create(RecommendationItem item, String? imagePath) {
+    return WatchlistItem(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: item.title,
+      imagePath: imagePath,
+      imageUrl: item.imageUrl,
+      malId: item.malId,
+      format: item.format,
+      episodes: item.episodes,
+      genres: item.genres,
+      score: item.score,
+      addedAt: DateTime.now(),
     );
   }
 }
