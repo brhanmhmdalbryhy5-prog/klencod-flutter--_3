@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_events.dart';
@@ -16,6 +17,8 @@ import 'trash_screen.dart';
 import 'data_health_screen.dart';
 import 'backup_progress_screen.dart';
 import 'anime_news_screen.dart';
+import 'weekly_schedule_screen.dart';
+import 'advanced_search_screen.dart';
 import '../widgets/manga_character_settings.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -828,8 +831,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (!dialogClosed && mounted) Navigator.pop(context);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('حدث خطأ: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
       }
     } finally {
       if (mounted) setState(() => isCompressing = false);
@@ -1378,7 +1381,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 اختبار المصادر (نسخة محدثة تستقبل String? من testSource)
+  // اختبار المصادر
   // ══════════════════════════════════════════════════════════════
   Future<void> _testNewsSource(String source) async {
     final name = source == 'anilist' ? 'AniList' : 'Kitsu';
@@ -2105,6 +2108,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing:
                       const Icon(Icons.chevron_left, color: Colors.white38),
                   onTap: _clearAnimeNews,
+                ),
+              ],
+            ),
+
+            // أدوات الأنمي الجديدة
+            _buildSection(
+              id: 'anime_tools',
+              title: 'أدوات الأنمي',
+              subtitle: 'جدول العرض والبحث حسب التصنيفات',
+              icon: Icons.auto_awesome,
+              color: Colors.deepPurpleAccent,
+              children: [
+                _settingsTile(
+                  icon: Icons.calendar_month,
+                  color: Colors.tealAccent,
+                  title: 'جدول الحلقات الأسبوعي',
+                  subtitle: 'مواعيد عرض الحلقات هذا الأسبوع',
+                  trailing: const Icon(
+                    Icons.chevron_left,
+                    color: Colors.white38,
+                  ),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const WeeklyScheduleScreen(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _settingsTile(
+                  icon: Icons.tune,
+                  color: Colors.purpleAccent,
+                  title: 'محرك البحث المتقدم',
+                  subtitle: 'ابحث عن أنميات حسب التصنيفات والمواسم',
+                  trailing: const Icon(
+                    Icons.chevron_left,
+                    color: Colors.white38,
+                  ),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdvancedSearchScreen(),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
