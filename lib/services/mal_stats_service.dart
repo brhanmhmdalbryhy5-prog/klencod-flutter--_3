@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -62,13 +63,17 @@ class MalStatsService {
     // 1) كاش الذاكرة
     if (!forceRefresh) {
       final memCached = _memoryCache[key];
-      if (memCached != null && !memCached.isStale()) return memCached;
+      if (memCached != null && !memCached.isStale()) {
+        return memCached;
+      }
     }
 
     // 2) كاش القرص
     MalStats? diskCached;
+
     if (!forceRefresh) {
       diskCached = await _loadFromDisk(key);
+
       if (diskCached != null && !diskCached.isStale()) {
         _memoryCache[key] = diskCached;
         return diskCached;
@@ -82,6 +87,7 @@ class MalStatsService {
         aniListId: aniListId,
         malId: malId,
       );
+
       if (fresh != null) {
         _memoryCache[key] = fresh;
         await _saveToDisk(key, fresh);
@@ -91,6 +97,7 @@ class MalStatsService {
 
     // 4) إرجاع الكاش القديم عند فشل الشبكة
     if (diskCached != null) return diskCached;
+
     return null;
   }
 
@@ -103,36 +110,54 @@ class MalStatsService {
     int? malId,
   }) async {
     final attempts = <Map<String, dynamic>>[];
-    if (malId != null) attempts.add({'idMal': malId});
-    if (aniListId != null) attempts.add({'id': aniListId});
-    if (title.trim().isNotEmpty) attempts.add({'search': title.trim()});
+
+    if (malId != null) {
+      attempts.add({'idMal': malId});
+    }
+
+    if (aniListId != null) {
+      attempts.add({'id': aniListId});
+    }
+
+    if (title.trim().isNotEmpty) {
+      attempts.add({'search': title.trim()});
+    }
 
     for (final vars in attempts) {
       try {
         final result = await _callGraphQL(vars);
+
         if (result != null) return result;
       } catch (_) {
         continue;
       }
     }
+
     return null;
   }
 
-  Future<MalStats?> _callGraphQL(Map<String, dynamic> vars) async {
+  Future<MalStats?> _callGraphQL(
+    Map<String, dynamic> vars,
+  ) async {
     final res = await http
         .post(
           Uri.parse(_apiUrl),
           headers: _headers,
-          body: jsonEncode({'query': _query, 'variables': vars}),
+          body: jsonEncode({
+            'query': _query,
+            'variables': vars,
+          }),
         )
         .timeout(const Duration(seconds: 25));
 
     if (res.statusCode != 200) return null;
 
     final decoded = jsonDecode(res.body);
+
     if (decoded['errors'] != null) return null;
 
     final media = decoded['data']?['Media'];
+
     if (media == null) return null;
 
     return _parseMedia(media);
@@ -142,6 +167,7 @@ class MalStatsService {
     try {
       // العنوان
       final titleMap = media['title'] as Map?;
+
       final title = (titleMap?['english'] ??
               titleMap?['romaji'] ??
               titleMap?['native'] ??
@@ -154,10 +180,12 @@ class MalStatsService {
       int? ratedRank;
 
       final rankings = media['rankings'] as List?;
+
       if (rankings != null) {
         for (final r in rankings) {
           final rank = (r['rank'] as num?)?.toInt();
           final type = r['type']?.toString();
+
           if (rank == null) continue;
 
           if (type == 'RANKED') {
@@ -176,25 +204,36 @@ class MalStatsService {
 
       // توزيع التقييمات (10, 20, ..., 100)
       final scoreList = List<int>.filled(10, 0);
+
       final rawScores = stats?['scoreDistribution'] as List?;
+
       if (rawScores != null) {
         for (final s in rawScores) {
           final score = (s['score'] as num?)?.toInt() ?? 0;
           final amount = (s['amount'] as num?)?.toInt() ?? 0;
+
           // score: 10..100 → index 0..9
-          final idx = (score / 10).clamp(1, 10) - 1;
-          if (idx >= 0 && idx < 10) scoreList[idx] = amount;
+          final idx = ((score / 10).clamp(1, 10) - 1).toInt();
+
+          if (idx >= 0 && idx < 10) {
+            scoreList[idx] = amount;
+          }
         }
       }
 
       // توزيع الحالات
       final statusMap = <String, int>{};
+
       final rawStatuses = stats?['statusDistribution'] as List?;
+
       if (rawStatuses != null) {
         for (final s in rawStatuses) {
           final status = s['status']?.toString() ?? '';
           final amount = (s['amount'] as num?)?.toInt() ?? 0;
-          if (status.isNotEmpty) statusMap[status] = amount;
+
+          if (status.isNotEmpty) {
+            statusMap[status] = amount;
+          }
         }
       }
 
@@ -222,9 +261,14 @@ class MalStatsService {
   // ══════════════════════════════════════════════════════════════
   // الكاش
   // ══════════════════════════════════════════════════════════════
-  String _cacheKey(String title, int? aniListId, int? malId) {
+  String _cacheKey(
+    String title,
+    int? aniListId,
+    int? malId,
+  ) {
     if (malId != null) return 'm$malId';
     if (aniListId != null) return 'a$aniListId';
+
     return 't${title.trim().toLowerCase().hashCode}';
   }
 
@@ -232,27 +276,41 @@ class MalStatsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('$_prefsKey:$key');
+
       if (raw == null) return null;
+
       return MalStats.fromJson(
-          Map<String, dynamic>.from(jsonDecode(raw) as Map));
+        Map<String, dynamic>.from(jsonDecode(raw) as Map),
+      );
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _saveToDisk(String key, MalStats stats) async {
+  Future<void> _saveToDisk(
+    String key,
+    MalStats stats,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
       await prefs.setString(
-          '$_prefsKey:$key', jsonEncode(stats.toJson()));
+        '$_prefsKey:$key',
+        jsonEncode(stats.toJson()),
+      );
     } catch (_) {}
   }
 
   Future<void> clearCache() async {
     _memoryCache.clear();
+
     try {
       final prefs = await SharedPreferences.getInstance();
-      final keys = prefs.getKeys().where((k) => k.startsWith(_prefsKey));
+
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(_prefsKey));
+
       for (final k in keys) {
         await prefs.remove(k);
       }
