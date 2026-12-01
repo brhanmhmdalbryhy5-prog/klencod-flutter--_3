@@ -1,3 +1,4 @@
+
 name: anime_memory
 description: My personal anime collection and memories.
 publish_to: 'none'
@@ -21,19 +22,22 @@ dependencies:
   share_plus: ^10.1.2
   flutter_local_notifications: ^17.2.3
 
-  # 🆕 ضغط الفيديوهات
+  # ضغط الفيديوهات
   video_compress: ^3.1.2
 
-  # 🆕 الصور المصغرة
+  # الصور المصغرة
   cached_network_image: ^3.4.1
 
-  # 🆕 التصدير الاحترافي
+  # التصدير الاحترافي
   pdf: ^3.11.1
   printing: ^5.13.2
   csv: ^6.0.0
 
   video_player: 2.9.3
   chewie: 1.8.5
+
+  # فتح الروابط الخارجية
+  url_launcher: ^6.3.0
 
 dev_dependencies:
   flutter_test:
