@@ -2,6 +2,7 @@ class AnimeNews {
   final String id;
   final int malId;
   final String title;
+  final String? arabicTitle;          // 🆕
   final String? imageUrl;
   final String? imagePath;
   final DateTime releaseDate;
@@ -10,6 +11,7 @@ class AnimeNews {
   final String genres;
   final String studios;
   final String synopsis;
+  final String? arabicSynopsis;       // 🆕
   final double? score;
   final DateTime fetchedAt;
 
@@ -17,6 +19,7 @@ class AnimeNews {
     required this.id,
     required this.malId,
     required this.title,
+    this.arabicTitle,
     this.imageUrl,
     this.imagePath,
     required this.releaseDate,
@@ -25,14 +28,28 @@ class AnimeNews {
     required this.genres,
     required this.studios,
     required this.synopsis,
+    this.arabicSynopsis,
     this.score,
     required this.fetchedAt,
   });
+
+  // 🆕 عرض الاسم العربي إن وُجد
+  String get displayTitle =>
+      (arabicTitle != null && arabicTitle!.trim().isNotEmpty)
+          ? arabicTitle!
+          : title;
+
+  // 🆕 عرض الملخص العربي إن وُجد
+  String get displaySynopsis =>
+      (arabicSynopsis != null && arabicSynopsis!.trim().isNotEmpty)
+          ? arabicSynopsis!
+          : synopsis;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'malId': malId,
         'title': title,
+        'arabicTitle': arabicTitle,
         'imageUrl': imageUrl,
         'imagePath': imagePath,
         'releaseDate': releaseDate.toIso8601String(),
@@ -41,6 +58,7 @@ class AnimeNews {
         'genres': genres,
         'studios': studios,
         'synopsis': synopsis,
+        'arabicSynopsis': arabicSynopsis,
         'score': score,
         'fetchedAt': fetchedAt.toIso8601String(),
       };
@@ -49,6 +67,7 @@ class AnimeNews {
         id: json['id'] as String,
         malId: json['malId'] as int,
         title: json['title'] as String? ?? 'بدون اسم',
+        arabicTitle: json['arabicTitle'] as String?,
         imageUrl: json['imageUrl'] as String?,
         imagePath: json['imagePath'] as String?,
         releaseDate: DateTime.parse(json['releaseDate'] as String),
@@ -57,17 +76,41 @@ class AnimeNews {
         genres: json['genres'] as String? ?? '',
         studios: json['studios'] as String? ?? '',
         synopsis: json['synopsis'] as String? ?? '',
+        arabicSynopsis: json['arabicSynopsis'] as String?,
         score: (json['score'] as num?)?.toDouble(),
         fetchedAt: DateTime.parse(json['fetchedAt'] as String),
       );
 
-  /// كم باقي على العرض
+  AnimeNews copyWith({
+    String? arabicTitle,
+    String? arabicSynopsis,
+  }) {
+    return AnimeNews(
+      id: id,
+      malId: malId,
+      title: title,
+      arabicTitle: arabicTitle ?? this.arabicTitle,
+      imageUrl: imageUrl,
+      imagePath: imagePath,
+      releaseDate: releaseDate,
+      format: format,
+      episodes: episodes,
+      genres: genres,
+      studios: studios,
+      synopsis: synopsis,
+      arabicSynopsis: arabicSynopsis ?? this.arabicSynopsis,
+      score: score,
+      fetchedAt: fetchedAt,
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // العد التنازلي (بدون إنترنت)
+  // ══════════════════════════════════════════════════════════════
   Duration get timeRemaining => releaseDate.difference(DateTime.now());
 
-  /// هل سيعرض قريباً (خلال 30 يوم)?
   bool get isSoon => timeRemaining.inDays >= 0 && timeRemaining.inDays <= 30;
 
-  /// نص "بعد X يوم"
   String get timeRemainingText {
     final d = timeRemaining;
     if (d.isNegative) return 'معروض';
