@@ -757,15 +757,16 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
           .timeout(const Duration(seconds: 60));
     } catch (_) {}
 
-    timer.cancel();
+    timer?.cancel();
     progressNotifier.value = 1.0;
     await Future.delayed(const Duration(milliseconds: 300));
     if (mounted) Navigator.pop(context);
 
-    if (data == null) return;
+    final fetchedData = data;
+    if (fetchedData == null) return;
 
-    final imageUrl = data['imageUrl'] as String?;
-    final imagePath = data['imagePath'] as String?;
+    final imageUrl = fetchedData['imageUrl'] as String?;
+    final imagePath = fetchedData['imagePath'] as String?;
 
     if (imageUrl != null) {
       setState(() {
@@ -1083,7 +1084,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       }
     }
   }
-
   // ══════════════════════════════════════════════════════════════
   // جلب البيانات والمواسم
   // ══════════════════════════════════════════════════════════════
@@ -1139,37 +1139,49 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
           .timeout(const Duration(seconds: 120));
     } catch (_) {}
 
-    progressTimer.cancel();
+    progressTimer?.cancel();
     progressNotifier.value = 1.0;
     await Future.delayed(const Duration(milliseconds: 300));
     if (mounted) Navigator.pop(context);
 
-    if (data == null) return;
+    final fetchedData = data;
+    if (fetchedData == null) return;
 
-    final genres = data['genres'] as List;
-    final summary = data['summary'] as String;
-    final episodes = data['episodes'] as int;
-    final subAnimesData = data['subAnimes'] as List;
-    final charactersData = data['characters'] as List;
-    final fetchedFormat = data['format'] as String?;
-    final fetchedIdMal = (data['idMal'] as num?)?.toInt();
+    final genres = fetchedData['genres'] as List;
+    final summary = fetchedData['summary'] as String;
+    final episodes = fetchedData['episodes'] as int;
+    final subAnimesData = fetchedData['subAnimes'] as List;
+    final charactersData = fetchedData['characters'] as List;
+    final fetchedFormat = fetchedData['format'] as String?;
+    final fetchedIdMal = (fetchedData['idMal'] as num?)?.toInt();
 
     setState(() {
       if (genres.isNotEmpty) currentAnime.genre = genres.join('، ');
       if (summary.isNotEmpty) currentAnime.summary = summary;
       if (episodes > 0) currentAnime.episodes = episodes;
-      if (data['globalRating'] != null)
-        currentAnime.globalRating = data['globalRating'];
-      if (data['releaseYear'] != null)
-        currentAnime.releaseYear = data['releaseYear'];
-      if (data['studios'] != null) currentAnime.studios = data['studios'];
-      if (data['imagePath'] != null && currentAnime.imagePath == null) {
-        currentAnime.imagePath = data['imagePath'];
+
+      if (fetchedData['globalRating'] != null) {
+        currentAnime.globalRating = fetchedData['globalRating'];
       }
+
+      if (fetchedData['releaseYear'] != null) {
+        currentAnime.releaseYear = fetchedData['releaseYear'];
+      }
+
+      if (fetchedData['studios'] != null) {
+        currentAnime.studios = fetchedData['studios'];
+      }
+
+      if (fetchedData['imagePath'] != null &&
+          currentAnime.imagePath == null) {
+        currentAnime.imagePath = fetchedData['imagePath'];
+      }
+
       if (charactersData.isNotEmpty) {
         currentAnime.characters =
             List<Map<String, dynamic>>.from(charactersData);
       }
+
       if (fetchedFormat != null) currentAnime.format = fetchedFormat;
       if (fetchedIdMal != null) currentAnime.idMal = fetchedIdMal;
     });
