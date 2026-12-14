@@ -1,3 +1,4 @@
+
 class Anime {
   String id;
   String title;
@@ -19,21 +20,20 @@ class Anime {
   int? releaseYear;
   String? parentId;
   String? partName;
-
-  // ⚠️ قديم: أول فيديو فقط (للتوافق مع البيانات القديمة)
   String? videoPath;
-
-  // 🆕 جديد: قائمة كل الفيديوهات
   List<String> videoPaths;
-
   List<Map<String, dynamic>> characters;
   String? studios;
   String? format;
   List<Map<String, dynamic>> scenes;
   int? idMal;
-
-  // 🆕 نوع العمل: 'anime' أو 'manga'
   String mediaType;
+
+  // 🆕 التوصيات المحفوظة محلياً
+  List<Map<String, dynamic>> cachedRecommendations;
+
+  // 🆕 تاريخ آخر تحديث للتوصيات
+  int? recommendationsUpdatedAt;
 
   Anime({
     required this.id,
@@ -64,23 +64,33 @@ class Anime {
     this.scenes = const [],
     this.idMal,
     this.mediaType = 'anime',
+    this.cachedRecommendations = const [],
+    this.recommendationsUpdatedAt,
   });
 
   Map<String, dynamic> toJson() {
     return {
-      'id': id, 'title': title, 'status': status, 'genre': genre,
-      'character': character, 'summary': summary, 'memory': memory,
-      'episodes': episodes, 'watchedEpisodes': watchedEpisodes,
-      'rating': rating, 'favorite': favorite, 'colorIndex': colorIndex,
-      'date': date, 'imagePath': imagePath, 'backImagePath': backImagePath,
+      'id': id,
+      'title': title,
+      'status': status,
+      'genre': genre,
+      'character': character,
+      'summary': summary,
+      'memory': memory,
+      'episodes': episodes,
+      'watchedEpisodes': watchedEpisodes,
+      'rating': rating,
+      'favorite': favorite,
+      'colorIndex': colorIndex,
+      'date': date,
+      'imagePath': imagePath,
+      'backImagePath': backImagePath,
       'imageUrl': imageUrl,
-      'globalRating': globalRating, 'releaseYear': releaseYear,
-      'parentId': parentId, 'partName': partName,
-      // نحفظ القديم أيضاً (أول فيديو) للتوافقية
-      'videoPath': videoPaths.isNotEmpty
-          ? videoPaths.first
-          : videoPath,
-      // 🆕 القائمة الكاملة
+      'globalRating': globalRating,
+      'releaseYear': releaseYear,
+      'parentId': parentId,
+      'partName': partName,
+      'videoPath': videoPaths.isNotEmpty ? videoPaths.first : videoPath,
       'videoPaths': videoPaths,
       'characters': characters,
       'studios': studios,
@@ -88,11 +98,12 @@ class Anime {
       'scenes': scenes,
       'idMal': idMal,
       'mediaType': mediaType,
+      'cachedRecommendations': cachedRecommendations,
+      'recommendationsUpdatedAt': recommendationsUpdatedAt,
     };
   }
 
   factory Anime.fromJson(Map<String, dynamic> json) {
-    // 🆕 استرجاع قائمة الفيديوهات مع الهجرة من القديم
     final List<String> migratedVideoPaths = (() {
       final fromList = json['videoPaths'];
       if (fromList is List && fromList.isNotEmpty) {
@@ -140,6 +151,16 @@ class Anime {
           [],
       idMal: (json['idMal'] as num?)?.toInt(),
       mediaType: json['mediaType'] as String? ?? 'anime',
+      cachedRecommendations: (json['cachedRecommendations'] as List?)
+              ?.map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          [],
+      recommendationsUpdatedAt:
+          (json['recommendationsUpdatedAt'] as num?)?.toInt(),
     );
   }
+
+  // 🆕 مساعدات
+  bool get isManga => mediaType == 'manga';
+  bool get hasCachedRecommendations => cachedRecommendations.isNotEmpty;
 }
