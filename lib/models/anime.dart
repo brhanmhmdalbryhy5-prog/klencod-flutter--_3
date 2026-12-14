@@ -26,6 +26,9 @@ class Anime {
   List<Map<String, dynamic>> scenes;
   int? idMal;
 
+  // 🆕 نوع العمل: 'anime' أو 'manga'
+  String mediaType;
+
   Anime({
     required this.id,
     this.title = '',
@@ -53,6 +56,7 @@ class Anime {
     this.format,
     this.scenes = const [],
     this.idMal,
+    this.mediaType = 'anime', // 🆕 القيمة الافتراضية
   });
 
   Map<String, dynamic> toJson() {
@@ -70,6 +74,7 @@ class Anime {
       'format': format,
       'scenes': scenes,
       'idMal': idMal,
+      'mediaType': mediaType, // 🆕
     };
   }
 
@@ -101,6 +106,7 @@ class Anime {
       format: json['format'] as String?,
       scenes: (json['scenes'] as List?)?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
       idMal: (json['idMal'] as num?)?.toInt(),
+      mediaType: json['mediaType'] as String? ?? 'anime', // 🆕 مع قيمة افتراضية
     );
   }
 }
