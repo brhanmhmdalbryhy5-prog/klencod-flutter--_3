@@ -157,8 +157,45 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 Migration: تحديث date للأنميات القديمة (مرة واحدة فقط)
+  // ══════════════════════════════════════════════════════════════
+  Future<void> _migrateOldDatesIfNeeded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final migrated = prefs.getBool('date_migration_v1') ?? false;
+      if (migrated) return;
+
+      final all = await storage.loadAnimes();
+      bool changed = false;
+      int migratedCount = 0;
+
+      for (final anime in all) {
+        // إذا كان له تقدم ولم يُحدَّث date من قبل
+        if (anime.watchedEpisodes > 0 &&
+            (anime.date.isEmpty ||
+                anime.date == DateTime(2000).toIso8601String())) {
+          anime.date = DateTime.now().toIso8601String();
+          changed = true;
+          migratedCount++;
+        }
+      }
+
+      if (changed) {
+        await storage.saveAnimes(all);
+        debugPrint(
+            '✅ Migration: تم تحديث date لـ $migratedCount عمل');
+      }
+
+      await prefs.setBool('date_migration_v1', true);
+    } catch (e) {
+      debugPrint('Migration error: $e');
+    }
+  }
+
   Future<void> _initialLoad() async {
     await _loadContinuePrefs();
+    await _migrateOldDatesIfNeeded(); // 🆕 Migration
     await loadData();
     await _loadUpcomingMarked();
     final prefs = await SharedPreferences.getInstance();
@@ -422,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 قسم "قريباً" - الأعمال القادمة المؤشَّر عليها
+  // قسم "قريباً" - الأعمال القادمة المؤشَّر عليها
   // ══════════════════════════════════════════════════════════════
   Future<void> _loadUpcomingMarked() async {
     try {
@@ -576,7 +613,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // قائمة "استمر في المشاهدة"
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 قائمة "استمر في المشاهدة" — الترتيب الصحيح (date قبل id)
+  // ══════════════════════════════════════════════════════════════
   List<Anime> get _continueWatchingList {
     var list = _allAnimes.where((a) {
       if (_continueHideCompleted && a.status == 'مكتمل') return false;
@@ -605,16 +644,20 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'newest':
       default:
         list.sort((a, b) {
+          // 1. المثبّتة يدوياً أولاً
           final manA = a.manuallyInContinueWatching ? 1 : 0;
           final manB = b.manuallyInContinueWatching ? 1 : 0;
           if (manA != manB) return manB.compareTo(manA);
 
-          final idA = int.tryParse(a.id) ?? 0;
-          final idB = int.tryParse(b.id) ?? 0;
-          if (idA != idB) return idB.compareTo(idA);
+          // 2. الأحدث مشاهدة/قراءة أولاً (date) — 🆕 الترتيب الصحيح
           final dA = DateTime.tryParse(a.date) ?? DateTime(2000);
           final dB = DateTime.tryParse(b.date) ?? DateTime(2000);
-          return dB.compareTo(dA);
+          if (dA != dB) return dB.compareTo(dA);
+
+          // 3. كسر التعادل بـ id (الأحدث إضافة)
+          final idA = int.tryParse(a.id) ?? 0;
+          final idB = int.tryParse(b.id) ?? 0;
+          return idB.compareTo(idA);
         });
         break;
     }
