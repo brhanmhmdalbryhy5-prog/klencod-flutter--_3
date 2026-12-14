@@ -26,7 +26,6 @@ import '../services/mal_stats_service.dart';
 import '../services/storage_service.dart';
 import '../services/video_compression_service.dart';
 import '../widgets/mal_stats_card.dart';
-import 'character_details_screen.dart';
 import 'trailer_screen.dart';
 
 class AnimeDetailsScreen extends StatefulWidget {
@@ -333,48 +332,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   // اسم مساعد للتوافق مع الزر.
   void _openTrailer() => openTrailer();
-
-  // تفاصيل الشخصية
-  Future<void> _openCharacterDetails(
-      Map<String, dynamic> char) async {
-    final name = char['name']?.toString() ?? '';
-    if (name.isEmpty) return;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) =>
-          const Center(child: CircularProgressIndicator()),
-    );
-
-    final id = await AnimeExtraService()
-        .fetchCharacterIdByAnime(currentAnime, name);
-
-    if (!mounted) return;
-
-    Navigator.pop(context);
-
-    if (id == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر جلب بيانات الشخصية'),
-        ),
-      );
-      return;
-    }
-
-    if (!mounted) return;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CharacterDetailsScreen(
-          characterId: id,
-          fallbackName: name,
-        ),
-      ),
-    );
-  }
 
   // فيديو
   Future<void> _pickVideo() async {
@@ -1418,6 +1375,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   // اسم مساعد للتوافق مع زر المشاركة.
   Future<void> _shareCardImage() => shareCardImage();
+
   // زيادة حلقة
   Future<void> _incrementWatchedEpisode() async {
     HapticFeedback.lightImpact();
@@ -1463,7 +1421,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       }
     }
   }
-
   // جلب البيانات والمواسم
   Future<void> _fetchDataManually() async {
     if (currentAnime.title.trim().isEmpty) return;
@@ -1973,8 +1930,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     children: [
                       GestureDetector(
                         onTap: () =>
-                            _openCharacterDetails(char),
-                        onLongPress: () =>
                             _showCharacterImageZoom(
                           imgPath,
                           imgUrl,
@@ -2376,7 +2331,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                           BoxShadow(
                             color: Colors.black.withOpacity(0.7),
                             blurRadius: 25,
-                            spreadRadius: 5,
+                            spread: 5,
                           ),
                         ],
                         color: Colors.black87,
