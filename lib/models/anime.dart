@@ -13,13 +13,19 @@ class Anime {
   int colorIndex;
   String date;
   String? imagePath;
-  String? backImagePath; // 🆕 للوجه الخلفي
+  String? backImagePath;
   String? imageUrl;
   double? globalRating;
   int? releaseYear;
   String? parentId;
   String? partName;
+
+  // ⚠️ قديم: أول فيديو فقط (للتوافق مع البيانات القديمة)
   String? videoPath;
+
+  // 🆕 جديد: قائمة كل الفيديوهات
+  List<String> videoPaths;
+
   List<Map<String, dynamic>> characters;
   String? studios;
   String? format;
@@ -51,12 +57,13 @@ class Anime {
     this.parentId,
     this.partName,
     this.videoPath,
+    this.videoPaths = const [],
     this.characters = const [],
     this.studios,
     this.format,
     this.scenes = const [],
     this.idMal,
-    this.mediaType = 'anime', // 🆕 القيمة الافتراضية
+    this.mediaType = 'anime',
   });
 
   Map<String, dynamic> toJson() {
@@ -67,18 +74,37 @@ class Anime {
       'rating': rating, 'favorite': favorite, 'colorIndex': colorIndex,
       'date': date, 'imagePath': imagePath, 'backImagePath': backImagePath,
       'imageUrl': imageUrl,
-      'globalRating': globalRating, 'releaseYear': releaseYear, 
-      'parentId': parentId, 'partName': partName, 'videoPath': videoPath,
+      'globalRating': globalRating, 'releaseYear': releaseYear,
+      'parentId': parentId, 'partName': partName,
+      // نحفظ القديم أيضاً (أول فيديو) للتوافقية
+      'videoPath': videoPaths.isNotEmpty
+          ? videoPaths.first
+          : videoPath,
+      // 🆕 القائمة الكاملة
+      'videoPaths': videoPaths,
       'characters': characters,
       'studios': studios,
       'format': format,
       'scenes': scenes,
       'idMal': idMal,
-      'mediaType': mediaType, // 🆕
+      'mediaType': mediaType,
     };
   }
 
   factory Anime.fromJson(Map<String, dynamic> json) {
+    // 🆕 استرجاع قائمة الفيديوهات مع الهجرة من القديم
+    final List<String> migratedVideoPaths = (() {
+      final fromList = json['videoPaths'];
+      if (fromList is List && fromList.isNotEmpty) {
+        return fromList.map((e) => e.toString()).toList();
+      }
+      final oldPath = json['videoPath'] as String?;
+      if (oldPath != null && oldPath.isNotEmpty) {
+        return [oldPath];
+      }
+      return <String>[];
+    })();
+
     return Anime(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
@@ -101,12 +127,19 @@ class Anime {
       parentId: json['parentId'] as String?,
       partName: json['partName'] as String?,
       videoPath: json['videoPath'] as String?,
-      characters: (json['characters'] as List?)?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
+      videoPaths: migratedVideoPaths,
+      characters: (json['characters'] as List?)
+              ?.map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          [],
       studios: json['studios'] as String?,
       format: json['format'] as String?,
-      scenes: (json['scenes'] as List?)?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
+      scenes: (json['scenes'] as List?)
+              ?.map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          [],
       idMal: (json['idMal'] as num?)?.toInt(),
-      mediaType: json['mediaType'] as String? ?? 'anime', // 🆕 مع قيمة افتراضية
+      mediaType: json['mediaType'] as String? ?? 'anime',
     );
   }
 }
