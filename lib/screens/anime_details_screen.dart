@@ -66,7 +66,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   List<RecommendationItem> _recommendations = [];
   bool _loadingRecs = true;
 
-  // 🆕 فيديوهات متعددة (لكل مسار → كونترولر)
+  // 🆕 فيديوهات متعددة
   final Map<String, VideoPlayerController> _videoControllers = {};
   final Map<String, ChewieController> _chewieControllers = {};
 
@@ -141,7 +141,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       _loading = false;
     });
 
-    // 🆕 تهيئة كل الفيديوهات
     for (final videoPath in currentAnime.videoPaths) {
       if (File(videoPath).existsSync()) {
         _initializeVideo(videoPath);
@@ -209,7 +208,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   Future<bool> _hasInternet() => hasInternet();
 
-  // 🆕 تهيئة فيديو واحد
   void _initializeVideo(String path) {
     if (_videoControllers.containsKey(path)) return;
 
@@ -232,7 +230,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     });
   }
 
-  // 🆕 إضافة فيديو (بدون ضغط)
   Future<void> _pickVideo() async {
     HapticFeedback.lightImpact();
 
@@ -242,7 +239,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
       if (picked == null) return;
 
-      // حفظ الفيديو مباشرة (بدون ضغط)
       final directory = await getApplicationDocumentsDirectory();
       final folder = Directory('${directory.path}/anime_videos');
 
@@ -255,7 +251,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
       final savedFile = await File(picked.path).copy(destination);
 
-      // إضافة إلى القائمة
       final allAnimes = await storage.loadAnimes();
       final index =
           allAnimes.indexWhere((a) => a.id == currentAnime.id);
@@ -268,7 +263,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       ];
 
       allAnimes[index].videoPaths = updatedList;
-      // للتوافق مع الكود القديم
       allAnimes[index].videoPath =
           updatedList.isNotEmpty ? updatedList.first : null;
 
@@ -304,7 +298,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
-  // 🆕 حذف فيديو
   Future<void> _deleteVideo(String path, int index) async {
     HapticFeedback.mediumImpact();
 
@@ -335,19 +328,16 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
     if (confirm != true) return;
 
-    // حذف الملف من التخزين
     try {
       final file = File(path);
       if (await file.exists()) await file.delete();
     } catch (_) {}
 
-    // التخلص من الكونترولر
     _chewieControllers[path]?.dispose();
     _chewieControllers.remove(path);
     _videoControllers[path]?.dispose();
     _videoControllers.remove(path);
 
-    // تحديث قائمة الأنمي
     final allAnimes = await storage.loadAnimes();
     final idx =
         allAnimes.indexWhere((a) => a.id == currentAnime.id);
@@ -374,7 +364,135 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     AppEvents.fire('anime_edited');
   }
 
-  // إحصائيات MAL
+  // 🆕 تحديد سريع للنوع (أنمي / مانغا)
+  Future<void> _showMediaTypeSelector() async {
+    HapticFeedback.lightImpact();
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.category, color: Colors.cyan),
+            SizedBox(width: 10),
+            Text('تحديد النوع'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _mediaTypeOption(
+              ctx,
+              value: 'anime',
+              label: '🎬 أنمي',
+              icon: Icons.movie,
+              color: Colors.cyan,
+            ),
+            const SizedBox(height: 10),
+            _mediaTypeOption(
+              ctx,
+              value: 'manga',
+              label: '📖 مانغا',
+              icon: Icons.menu_book,
+              color: Colors.orange,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null || result == currentAnime.mediaType) {
+      return;
+    }
+
+    setState(() {
+      currentAnime.mediaType = result;
+    });
+
+    final allAnimes = await storage.loadAnimes();
+    final idx =
+        allAnimes.indexWhere((a) => a.id == currentAnime.id);
+
+    if (idx != -1) {
+      allAnimes[idx].mediaType = result;
+      await storage.saveAnimes(allAnimes);
+    }
+
+    AppEvents.fire('anime_edited');
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result == 'manga'
+              ? '📖 تم التحديد كـ مانغا'
+              : '🎬 تم التحديد كـ أنمي',
+        ),
+        backgroundColor:
+            result == 'manga' ? Colors.orange : Colors.cyan,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // 🆕 عنصر خيار داخل نافذة النوع
+  Widget _mediaTypeOption(
+    BuildContext ctx, {
+    required String value,
+    required String label,
+    required IconData icon,
+    required Color color,
+  }) {
+    final isSelected = currentAnime.mediaType == value;
+    return Material(
+      color: isSelected ? color.withOpacity(0.2) : Colors.black26,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => Navigator.pop(ctx, value),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? color : Colors.white12,
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: color, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? color : Colors.white,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                Icon(Icons.check_circle, color: color, size: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showMalStats() async {
     final primaryColor = primaryColorNotifier.value;
 
@@ -706,7 +824,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                       ),
                     ),
                     const SizedBox(height: 10),
-                    // 🆕 النوع (أنمي/مانغا)
                     DropdownButtonFormField<String>(
                       value: selectedMediaType,
                       isExpanded: true,
@@ -2393,7 +2510,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // 🆕 قسم الفيديوهات المتعددة
   Widget _buildVideosSection() {
     final videos = currentAnime.videoPaths;
 
@@ -2456,7 +2572,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // 🆕 عنصر فيديو واحد
   Widget _buildVideoItem(String path, int index) {
     final chewie = _chewieControllers[path];
     final isReady = chewie != null &&
@@ -2592,6 +2707,14 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             onPressed: _openTrailer,
           ),
           IconButton(
+            tooltip: isManga ? 'تحويل إلى أنمي' : 'تحويل إلى مانغا',
+            icon: Icon(
+              mediaIcon,
+              color: mediaColor,
+            ),
+            onPressed: _showMediaTypeSelector,
+          ),
+          IconButton(
             tooltip: 'تعديل البيانات',
             icon: const Icon(
               Icons.edit,
@@ -2664,11 +2787,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     ),
                     label: Text(currentAnime.status),
                   ),
-                // 🆕 Chip النوع
+                // 🆕 Chip النوع (اضغط للتغيير السريع)
                 InkWell(
-                  onTap: () async {
-                    await _editAnimeDetails();
-                  },
+                  onTap: _showMediaTypeSelector,
                   borderRadius: BorderRadius.circular(20),
                   child: Chip(
                     avatar: Icon(
@@ -2676,15 +2797,25 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                       size: 16,
                       color: mediaColor,
                     ),
-                    label: Text(
-                      mediaLabel,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: mediaColor,
-                      ),
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          mediaLabel,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: mediaColor,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 14,
+                          color: mediaColor.withOpacity(0.7),
+                        ),
+                      ],
                     ),
-                    backgroundColor:
-                        mediaColor.withOpacity(0.15),
+                    backgroundColor: mediaColor.withOpacity(0.15),
                     side: BorderSide(
                       color: mediaColor.withOpacity(0.5),
                     ),
@@ -2987,7 +3118,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             _buildScenes(),
             _buildRecommendationsSection(primaryColor),
 
-            // 🆕 قسم الفيديوهات المتعددة (بدلاً من القديم)
+            // 🆕 قسم الفيديوهات المتعددة
             _buildVideosSection(),
 
             _section(
