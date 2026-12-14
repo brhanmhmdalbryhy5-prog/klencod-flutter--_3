@@ -6,6 +6,7 @@ import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/memories_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/marked_anime_service.dart'; // 🆕
 import 'services/notification_service.dart';
 import 'widgets/manga_character.dart';
 import 'widgets/manga_character_settings.dart';
@@ -58,7 +59,6 @@ void main() async {
 
 class AnimeMemoryApp extends StatefulWidget {
   const AnimeMemoryApp({super.key});
-
   @override
   State<AnimeMemoryApp> createState() => _AnimeMemoryAppState();
 }
@@ -79,31 +79,24 @@ class _AnimeMemoryAppState extends State<AnimeMemoryApp>
     'episode_done': 'progress_congrats',
     'added_to_plan': 'added_to_plan',
     'added_to_watching': 'add_anime',
-
     'favorite_added': 'favorite_added',
     'favorite_removed': 'remove_from_favorites',
     'high_rate': 'high_rate',
     'low_rate': 'low_rate',
     'rated': 'rated_anime',
-
     'backup_success': 'backup_success',
     'backup_failed': 'backup_fail',
     'restore_success': 'restore_success',
     'restore_failed': 'restore_fail',
     'export_success': 'backup_success',
     'import_success': 'restore_success',
-
-    // 🆕 أخبار الأنمي
     'news_fetched': 'excited',
     'news_fetch_failed': 'backup_fail',
-
     'entered_home': 'idle',
     'entered_library': 'search_mode',
     'entered_memories': 'idle',
     'entered_settings': 'thinking',
-
     'settings_changed': 'new_day',
-
     'no_internet': 'no_internet',
     'empty_library': 'empty_library',
     'random_pick': 'random_pick',
@@ -237,13 +230,17 @@ class _AnimeMemoryAppState extends State<AnimeMemoryApp>
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
-
   @override
   State<MainNavigation> createState() => _MainNavigationState();
 }
 
 class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
+
+  // 🆕 Badge state
+  int _pendingMarkedCount = 0;
+  int _upcomingMarkedCount = 0;
+  StreamSubscription? _markedSub;
 
   final List<Widget> screens = const [
     HomeScreen(),
@@ -260,6 +257,53 @@ class _MainNavigationState extends State<MainNavigation> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _checkMarkedAnimes();
+    _markedSub = AppEvents.stream.listen((event) {
+      if (event == 'marked_animes_changed') {
+        _checkMarkedAnimes();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _markedSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkMarkedAnimes() async {
+    try {
+      final service = MarkedAnimeService();
+      final all = await service.getAll();
+      if (!mounted) return;
+      final pending =
+          all.where((m) => m.isReleased && !m.isNotified).length;
+      final upcoming = all.where((m) => !m.isReleased).length;
+      setState(() {
+        _pendingMarkedCount = pending;
+        _upcomingMarkedCount = upcoming;
+      });
+    } catch (_) {}
+  }
+
+  Widget _buildNewsIcon(IconData icon) {
+    final count = _pendingMarkedCount > 0
+        ? _pendingMarkedCount
+        : _upcomingMarkedCount;
+    if (count == 0) return Icon(icon);
+
+    final isPending = _pendingMarkedCount > 0;
+    return Badge.count(
+      count: count > 99 ? 99 : count,
+      backgroundColor: isPending ? Colors.orange : Colors.cyan,
+      textColor: Colors.white,
+      child: Icon(icon),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -271,21 +315,22 @@ class _MainNavigationState extends State<MainNavigation> {
           onDestinationSelected: (index) {
             setState(() => selectedIndex = index);
             AppEvents.fire(_tabEvents[index]);
+            _checkMarkedAnimes(); // 🆕 Refresh badge
           },
-          destinations: const [
-            NavigationDestination(
+          destinations: [
+            const NavigationDestination(
                 icon: Icon(Icons.dashboard_outlined),
                 selectedIcon: Icon(Icons.dashboard),
                 label: 'الرئيسية'),
-            NavigationDestination(
+            const NavigationDestination(
                 icon: Icon(Icons.movie_creation_outlined),
                 selectedIcon: Icon(Icons.movie_creation),
                 label: 'المكتبة'),
             NavigationDestination(
-                icon: Icon(Icons.newspaper_outlined),
-                selectedIcon: Icon(Icons.newspaper),
+                icon: _buildNewsIcon(Icons.newspaper_outlined),
+                selectedIcon: _buildNewsIcon(Icons.newspaper),
                 label: 'الأخبار'),
-            NavigationDestination(
+            const NavigationDestination(
                 icon: Icon(Icons.settings_outlined),
                 selectedIcon: Icon(Icons.settings),
                 label: 'الإعدادات'),
