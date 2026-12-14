@@ -18,6 +18,7 @@ import '../services/storage_service.dart';
 import '../services/anime_api_service.dart';
 import '../services/marked_anime_service.dart';
 import 'anime_details_screen.dart';
+import 'anime_news_screen.dart';
 import 'media_preview_screen.dart';
 import 'otaku_oracle_screen.dart';
 import 'random_picker_screen.dart';
@@ -38,6 +39,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Anime> _allAnimes = [];
   bool loading = true;
   bool isAutoFetching = false;
+
+  // 🆕 الأعمال القادمة المؤشَّر عليها
+  List<MarkedAnime> _upcomingMarked = [];
 
   // إعدادات "استمر في المشاهدة"
   String _continueLayout = 'list';
@@ -122,9 +126,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (event == 'continue_prefs_changed') {
         _loadContinuePrefs();
       }
+      if (event == 'marked_animes_changed') {
+        _loadUpcomingMarked();
+      }
     });
 
-    // 🆕 فحص التأشيرات بعد تأخير بسيط
     Future.delayed(const Duration(milliseconds: 800), () {
       _checkMarkedAnimeReleases();
     });
@@ -154,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _initialLoad() async {
     await _loadContinuePrefs();
     await loadData();
+    await _loadUpcomingMarked();
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool('auto_fetch_enabled') ?? false) {
       _autoFetchMissingData();
@@ -232,15 +239,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 فحص الأنميات المؤشَّر عليها
+  // فحص الأنميات المؤشَّر عليها
   // ══════════════════════════════════════════════════════════════
   Future<void> _checkMarkedAnimeReleases() async {
     try {
       final service = MarkedAnimeService();
       final released = await service.getNewlyReleased();
-      if (released.isEmpty) return;
+      if (released.isEmpty) {
+        await _loadUpcomingMarked();
+        return;
+      }
       if (!mounted) return;
       await _showReleasedAnimeDialog(released, service);
+      await _loadUpcomingMarked();
     } catch (e) {
       debugPrint('Error checking marked anime releases: $e');
     }
@@ -287,10 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: released.length,
-                  itemBuilder: (_, i) {
-                    final m = released[i];
-                    return _buildReleasedItem(m, ctx);
-                  },
+                  itemBuilder: (_, i) =>
+                      _buildReleasedItem(released[i], ctx),
                 ),
               ),
             ],
@@ -408,6 +417,161 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => MediaPreviewScreen(item: previewItem),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 قسم "قريباً" - الأعمال القادمة المؤشَّر عليها
+  // ══════════════════════════════════════════════════════════════
+  Future<void> _loadUpcomingMarked() async {
+    try {
+      final all = await MarkedAnimeService().getAll();
+      final upcoming = all
+          .where((m) => !m.isReleased)
+          .toList()
+        ..sort((a, b) => a.releaseDate.compareTo(b.releaseDate));
+      if (mounted) setState(() => _upcomingMarked = upcoming);
+    } catch (_) {}
+  }
+
+  Widget _buildUpcomingSection(Color primaryColor) {
+    if (_upcomingMarked.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            const Icon(Icons.event, color: Colors.amber, size: 22),
+            const SizedBox(width: 8),
+            const Text('قريباً 🔔',
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            Text('${_upcomingMarked.length}',
+                style: const TextStyle(
+                    color: Colors.white54, fontSize: 12)),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ..._upcomingMarked
+            .take(3)
+            .map((m) => _buildUpcomingCard(m, primaryColor)),
+        if (_upcomingMarked.length > 3)
+          Center(
+            child: TextButton.icon(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AnimeNewsScreen(initialTab: 2),
+                  ),
+                );
+                _loadUpcomingMarked();
+              },
+              icon: const Icon(Icons.arrow_forward, size: 16),
+              label: Text('عرض الكل (${_upcomingMarked.length})',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildUpcomingCard(MarkedAnime m, Color primaryColor) {
+    final hasImage =
+        m.imagePath != null && File(m.imagePath!).existsSync();
+    final daysLeft = m.releaseDate.difference(DateTime.now()).inDays;
+    final timeText = daysLeft == 0
+        ? 'اليوم'
+        : daysLeft == 1
+            ? 'غداً'
+            : 'بعد $daysLeft يوم';
+    final months = [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+    ];
+    final dateText =
+        '${m.releaseDate.day} ${months[m.releaseDate.month - 1]}';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1F28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amber.withOpacity(0.4)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          final rec = RecommendationItem(
+            malId: m.malId,
+            title: m.title,
+            imageUrl: m.imageUrl,
+            mediaType: 'ANIME',
+          );
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => MediaPreviewScreen(item: rec)),
+          );
+          _loadUpcomingMarked();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: hasImage
+                    ? Image.file(File(m.imagePath!),
+                        width: 50, height: 65, fit: BoxFit.cover)
+                    : m.imageUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: m.imageUrl!,
+                            width: 50,
+                            height: 65,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            width: 50,
+                            height: 65,
+                            color: primaryColor.withOpacity(0.2),
+                            child:
+                                Icon(Icons.movie, color: primaryColor),
+                          ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.displayTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      const Icon(Icons.calendar_today,
+                          size: 11, color: Colors.amber),
+                      const SizedBox(width: 4),
+                      Text('$dateText • $timeText',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.amber,
+                              fontWeight: FontWeight.bold)),
+                    ]),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios,
+                  size: 12, color: Colors.white38),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1870,6 +2034,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onRefresh: () async {
         await _loadContinuePrefs();
         await loadData();
+        await _loadUpcomingMarked();
         final prefs = await SharedPreferences.getInstance();
         if (prefs.getBool('auto_fetch_enabled') ?? false) {
           await _autoFetchMissingData();
@@ -1995,6 +2160,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           _buildLatestAchievementCard(),
           _buildContinueWatching(primaryColor),
+          _buildUpcomingSection(primaryColor),
           const SizedBox(height: 25),
           const Text('إحصائياتك',
               style: TextStyle(
