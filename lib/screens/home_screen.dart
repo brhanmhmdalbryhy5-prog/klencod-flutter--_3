@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,9 +12,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_events.dart';
 import '../main.dart';
 import '../models/anime.dart';
+import '../models/anime_extra.dart';
+import '../models/marked_anime.dart';
 import '../services/storage_service.dart';
 import '../services/anime_api_service.dart';
+import '../services/marked_anime_service.dart';
 import 'anime_details_screen.dart';
+import 'media_preview_screen.dart';
 import 'otaku_oracle_screen.dart';
 import 'random_picker_screen.dart';
 
@@ -34,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool loading = true;
   bool isAutoFetching = false;
 
-  // ═══ إعدادات "استمر في المشاهدة" ═══
+  // إعدادات "استمر في المشاهدة"
   String _continueLayout = 'list';
   int _continueLimit = 5;
   String _continueSort = 'newest';
@@ -89,13 +94,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return '${_titlePrefixes[prefixIdx]} ${_titleCores[coreIdx]}';
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 مساعدات النوع (أنمي / مانغا)
-  // ══════════════════════════════════════════════════════════════
+  // مساعدات مصطلحات مانغا/أنمي
   String _episodeWord(Anime anime, {int count = 1}) {
-    if (anime.isManga) {
-      return count == 1 ? 'فصل' : 'فصول';
-    }
+    if (anime.isManga) return count == 1 ? 'فصل' : 'فصول';
     return count == 1 ? 'حلقة' : 'حلقات';
   }
 
@@ -121,6 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (event == 'continue_prefs_changed') {
         _loadContinuePrefs();
       }
+    });
+
+    // 🆕 فحص التأشيرات بعد تأخير بسيط
+    Future.delayed(const Duration(milliseconds: 800), () {
+      _checkMarkedAnimeReleases();
     });
   }
 
@@ -181,7 +187,10 @@ class _HomeScreenState extends State<HomeScreen> {
     bool hasChanges = false;
 
     for (var anime in missingData) {
-      final data = await apiService.fetchAnimeData(anime.title);
+      final data = await apiService.fetchAnimeData(
+        anime.title,
+        mediaType: anime.mediaType,
+      );
       if (data['genres'].isNotEmpty && anime.genre.trim().isEmpty) {
         anime.genre = data['genres'].join('، ');
         hasChanges = true;
@@ -223,25 +232,200 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 قائمة "استمر في المشاهدة" (مُحدّثة)
+  // 🆕 فحص الأنميات المؤشَّر عليها
   // ══════════════════════════════════════════════════════════════
+  Future<void> _checkMarkedAnimeReleases() async {
+    try {
+      final service = MarkedAnimeService();
+      final released = await service.getNewlyReleased();
+      if (released.isEmpty) return;
+      if (!mounted) return;
+      await _showReleasedAnimeDialog(released, service);
+    } catch (e) {
+      debugPrint('Error checking marked anime releases: $e');
+    }
+  }
+
+  Future<void> _showReleasedAnimeDialog(
+    List<MarkedAnime> released,
+    MarkedAnimeService service,
+  ) async {
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F28),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20)),
+        title: Row(children: [
+          const Icon(Icons.celebration,
+              color: Colors.greenAccent, size: 28),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              released.length == 1
+                  ? '🎬 أنمي نزل!'
+                  : '🎬 ${released.length} أنميات نزلت!',
+              style: const TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ]),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'الأنميات التي أشّرت عليها نزلت:',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 400),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: released.length,
+                  itemBuilder: (_, i) {
+                    final m = released[i];
+                    return _buildReleasedItem(m, ctx);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'dismiss'),
+            child: const Text('حسناً، تم'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null) return;
+
+    await service
+        .markAllAsNotified(released.map((m) => m.malId).toList());
+
+    if (result.startsWith('open_')) {
+      final malId = int.tryParse(result.replaceFirst('open_', ''));
+      if (malId != null) {
+        final m = released.firstWhere(
+          (x) => x.malId == malId,
+          orElse: () => released.first,
+        );
+        await _openMarkedAnimePreview(m);
+      }
+    }
+  }
+
+  Widget _buildReleasedItem(MarkedAnime m, BuildContext dialogCtx) {
+    final primaryColor = primaryColorNotifier.value;
+    final daysAgo = m.daysSinceRelease;
+    final whenText = daysAgo == 0
+        ? 'نزل اليوم'
+        : daysAgo == 1
+            ? 'نزل أمس'
+            : 'نزل قبل $daysAgo يوم';
+
+    final hasImage =
+        m.imagePath != null && File(m.imagePath!).existsSync();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(12),
+        border:
+            Border.all(color: Colors.greenAccent.withOpacity(0.3)),
+      ),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: hasImage
+              ? Image.file(File(m.imagePath!),
+                  width: 50, height: 65, fit: BoxFit.cover)
+              : m.imageUrl != null
+                  ? CachedNetworkImage(
+                      imageUrl: m.imageUrl!,
+                      width: 50,
+                      height: 65,
+                      fit: BoxFit.cover,
+                    )
+                  : Container(
+                      width: 50,
+                      height: 65,
+                      color: primaryColor.withOpacity(0.2),
+                      child: Icon(Icons.movie, color: primaryColor),
+                    ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                m.displayTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                whenText,
+                style: const TextStyle(
+                    color: Colors.greenAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'عرض',
+          icon: Icon(Icons.visibility, color: primaryColor),
+          onPressed: () =>
+              Navigator.pop(dialogCtx, 'open_${m.malId}'),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _openMarkedAnimePreview(MarkedAnime m) async {
+    if (!mounted) return;
+    final previewItem = RecommendationItem(
+      malId: m.malId,
+      title: m.title,
+      imageUrl: m.imageUrl,
+      mediaType: 'ANIME',
+    );
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaPreviewScreen(item: previewItem),
+      ),
+    );
+  }
+
+  // قائمة "استمر في المشاهدة"
   List<Anime> get _continueWatchingList {
     var list = _allAnimes.where((a) {
-      // الفلاتر المشتركة
       if (_continueHideCompleted && a.status == 'مكتمل') return false;
       if (_continueSeasonOnly && a.parentId == null) return false;
-
-      // 🆕 إذا أُضيف يدوياً → يظهر دائماً
       if (a.manuallyInContinueWatching) return true;
-
-      // تلقائياً: فقط إذا له تقدم ولم يكتمل
       if (a.isCompleted) return false;
       return a.watchedEpisodes > 0;
     }).toList();
 
-    // فلتر التحديد اليدوي (من الإعدادات)
     if (_continueSelectedIds.isNotEmpty) {
-      list = list.where((a) => _continueSelectedIds.contains(a.id)).toList();
+      list = list
+          .where((a) => _continueSelectedIds.contains(a.id))
+          .toList();
     }
 
     switch (_continueSort) {
@@ -256,7 +440,6 @@ class _HomeScreenState extends State<HomeScreen> {
         break;
       case 'newest':
       default:
-        // 🆕 الأولوية للمُضافة يدوياً (تظهر أولاً)
         list.sort((a, b) {
           final manA = a.manuallyInContinueWatching ? 1 : 0;
           final manB = b.manuallyInContinueWatching ? 1 : 0;
@@ -317,8 +500,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (mounted) {
       final verb = anime.isManga ? 'قرأت' : 'شاهدت';
-      final unit = _episodeWord(anime,
-          count: all[idx].watchedEpisodes);
+      final unit = _episodeWord(anime, count: all[idx].watchedEpisodes);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isNowComplete
@@ -344,10 +526,12 @@ class _HomeScreenState extends State<HomeScreen> {
             Icon(Icons.play_circle, color: primaryColor, size: 22),
             const SizedBox(width: 8),
             const Text('استمر في المشاهدة',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800)),
             const Spacer(),
             Text('${list.length}',
-                style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                style: const TextStyle(
+                    color: Colors.white54, fontSize: 12)),
           ],
         ),
         const SizedBox(height: 12),
@@ -372,9 +556,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'list':
       default:
         return Column(
-          children:
-              list.map((a) => _buildContinueCard(a, primaryColor)).toList(),
-        );
+            children: list
+                .map((a) => _buildContinueCard(a, primaryColor))
+                .toList());
     }
   }
 
@@ -382,7 +566,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final progress = anime.episodes > 0
         ? (anime.watchedEpisodes / anime.episodes).clamp(0.0, 1.0)
         : 0.0;
-
     final hasImage =
         anime.imagePath != null && File(anime.imagePath!).existsSync();
 
@@ -391,7 +574,8 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF1B1F28),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: primaryColor.withOpacity(0.4), width: 1.5),
+        border: Border.all(
+            color: primaryColor.withOpacity(0.4), width: 1.5),
         boxShadow: [
           BoxShadow(
               color: primaryColor.withOpacity(0.2),
@@ -437,7 +621,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Row(
                       children: [
-                        // 🆕 شارة النوع
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1),
@@ -487,7 +670,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 4),
                     Text(
-                      _watchedLabel(anime), // 🆕
+                      _watchedLabel(anime),
                       style: const TextStyle(
                           color: Colors.white54, fontSize: 11),
                     ),
@@ -498,8 +681,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         value: progress,
                         minHeight: 6,
                         backgroundColor: Colors.white12,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(primaryColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                            primaryColor),
                       ),
                     ),
                   ],
@@ -529,7 +712,8 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(isComplete ? Icons.check : Icons.add,
-                  color: isComplete ? Colors.greenAccent : Colors.white,
+                  color:
+                      isComplete ? Colors.greenAccent : Colors.white,
                   size: mini ? 16 : 22),
               if (!mini)
                 Text(isComplete ? 'تم' : '+1',
@@ -559,7 +743,8 @@ class _HomeScreenState extends State<HomeScreen> {
       itemBuilder: (context, index) {
         final anime = list[index];
         final progress = anime.episodes > 0
-            ? (anime.watchedEpisodes / anime.episodes).clamp(0.0, 1.0)
+            ? (anime.watchedEpisodes / anime.episodes)
+                .clamp(0.0, 1.0)
             : 0.0;
         final hasImage = anime.imagePath != null &&
             File(anime.imagePath!).existsSync();
@@ -568,8 +753,8 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: BoxDecoration(
             color: const Color(0xFF1B1F28),
             borderRadius: BorderRadius.circular(14),
-            border:
-                Border.all(color: primaryColor.withOpacity(0.4), width: 1.5),
+            border: Border.all(
+                color: primaryColor.withOpacity(0.4), width: 1.5),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -612,8 +797,9 @@ class _HomeScreenState extends State<HomeScreen> {
                               value: progress,
                               minHeight: 5,
                               backgroundColor: Colors.black54,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                  primaryColor),
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(
+                                      primaryColor),
                             ),
                           ),
                         ),
@@ -630,7 +816,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.bold)),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
                       Text(
                           '${anime.watchedEpisodes}/${anime.episodes == 0 ? "?" : anime.episodes}',
@@ -653,7 +840,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: list.map((anime) {
         final progress = anime.episodes > 0
-            ? (anime.watchedEpisodes / anime.episodes).clamp(0.0, 1.0)
+            ? (anime.watchedEpisodes / anime.episodes)
+                .clamp(0.0, 1.0)
             : 0.0;
         final hasImage = anime.imagePath != null &&
             File(anime.imagePath!).existsSync();
@@ -685,7 +873,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 fit: StackFit.expand,
                 children: [
                   if (hasImage)
-                    Image.file(File(anime.imagePath!), fit: BoxFit.cover)
+                    Image.file(File(anime.imagePath!),
+                        fit: BoxFit.cover)
                   else
                     Container(
                         color: primaryColor.withOpacity(0.3),
@@ -724,8 +913,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white)),
                         const SizedBox(height: 4),
-                        Text(
-                            _watchedLabel(anime), // 🆕
+                        Text(_watchedLabel(anime),
                             style: const TextStyle(
                                 color: Colors.white70, fontSize: 11)),
                         const SizedBox(height: 6),
@@ -745,7 +933,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            _plusOneButton(anime, primaryColor, mini: true),
+                            _plusOneButton(anime, primaryColor,
+                                mini: true),
                           ],
                         ),
                       ],
@@ -769,7 +958,8 @@ class _HomeScreenState extends State<HomeScreen> {
         itemBuilder: (context, index) {
           final anime = list[index];
           final progress = anime.episodes > 0
-              ? (anime.watchedEpisodes / anime.episodes).clamp(0.0, 1.0)
+              ? (anime.watchedEpisodes / anime.episodes)
+                  .clamp(0.0, 1.0)
               : 0.0;
           final hasImage = anime.imagePath != null &&
               File(anime.imagePath!).existsSync();
@@ -789,7 +979,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => AnimeDetailsScreen(anime: anime)),
+                      builder: (_) =>
+                          AnimeDetailsScreen(anime: anime)),
                 );
                 await loadData();
               },
@@ -807,7 +998,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? Image.file(File(anime.imagePath!),
                                   fit: BoxFit.cover)
                               : Container(
-                                  color: primaryColor.withOpacity(0.2),
+                                  color:
+                                      primaryColor.withOpacity(0.2),
                                   child: Icon(
                                       anime.isManga
                                           ? Icons.menu_book
@@ -824,8 +1016,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 value: progress,
                                 minHeight: 4,
                                 backgroundColor: Colors.black54,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                    primaryColor),
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(
+                                        primaryColor),
                               ),
                             ),
                           ),
@@ -854,7 +1047,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                       color: Colors.white54,
                                       fontSize: 9)),
                             ),
-                            _plusOneButton(anime, primaryColor, mini: true),
+                            _plusOneButton(anime, primaryColor,
+                                mini: true),
                           ],
                         ),
                       ],
@@ -915,8 +1109,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontSize: 12, fontWeight: FontWeight.bold)),
             subtitle: Text(
                 '${anime.watchedEpisodes}/${anime.episodes == 0 ? "?" : anime.episodes}',
-                style:
-                    const TextStyle(color: Colors.white54, fontSize: 10)),
+                style: const TextStyle(
+                    color: Colors.white54, fontSize: 10)),
             trailing: _plusOneButton(anime, primaryColor, mini: true),
           ),
         );
@@ -938,7 +1132,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return (await File(sourcePath).copy(destinationPath)).path;
   }
 
-  Future<List<String>?> _showGenrePicker(List<String> currentGenres) async {
+  Future<List<String>?> _showGenrePicker(
+      List<String> currentGenres) async {
     final selected = Set<String>.from(currentGenres);
     return showDialog<List<String>>(
       context: context,
@@ -980,8 +1175,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 FilledButton(
                   style: FilledButton.styleFrom(
                       backgroundColor: primaryColorNotifier.value),
-                  onPressed: () =>
-                      Navigator.pop(dialogContext, selected.toList()),
+                  onPressed: () => Navigator.pop(
+                      dialogContext, selected.toList()),
                   child: const Text('تأكيد'),
                 ),
               ],
@@ -1002,7 +1197,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final memoryController = TextEditingController();
 
     String status = '';
-    String mediaType = 'anime'; // 🆕
+    String mediaType = 'anime';
     double rating = 0.0;
     XFile? selectedImage;
     List<String> selectedGenres = [];
@@ -1028,15 +1223,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         onTap: () async {
                           try {
                             final image = await imagePicker.pickImage(
-                                source: ImageSource.gallery, imageQuality: 85);
+                                source: ImageSource.gallery,
+                                imageQuality: 85);
                             if (image != null) {
-                              setDialogState(() => selectedImage = image);
+                              setDialogState(
+                                  () => selectedImage = image);
                             }
                           } catch (_) {
                             if (!dialogContext.mounted) return;
-                            ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                const SnackBar(
-                                    content: Text('تعذر اختيار الصورة.')));
+                            ScaffoldMessenger.of(dialogContext)
+                                .showSnackBar(const SnackBar(
+                                    content:
+                                        Text('تعذر اختيار الصورة.')));
                           }
                         },
                         child: Container(
@@ -1046,17 +1244,21 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: const Color(0xFF111318),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                  color: primaryColorNotifier.value)),
+                                  color:
+                                      primaryColorNotifier.value)),
                           clipBehavior: Clip.antiAlias,
                           child: selectedImage == null
                               ? Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.center,
                                   children: [
                                       Icon(
-                                          Icons.add_photo_alternate_outlined,
+                                          Icons
+                                              .add_photo_alternate_outlined,
                                           size: 42,
                                           color:
-                                              primaryColorNotifier.value),
+                                              primaryColorNotifier
+                                                  .value),
                                       const SizedBox(height: 9),
                                       const Text(
                                           'اختر صورة (اختياري)'),
@@ -1067,26 +1269,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                               color: Colors.white54,
                                               fontSize: 12))
                                     ])
-                              : Stack(fit: StackFit.expand, children: [
-                                  Image.file(File(selectedImage!.path),
-                                      fit: BoxFit.cover),
-                                  Positioned(
-                                      left: 8,
-                                      top: 8,
-                                      child: IconButton(
-                                          onPressed: () => setDialogState(
-                                              () => selectedImage = null),
-                                          style: IconButton.styleFrom(
-                                              backgroundColor:
-                                                  Colors.black87,
-                                              foregroundColor:
-                                                  Colors.white),
-                                          icon: const Icon(Icons.close)))
-                                ]),
+                              : Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Image.file(
+                                        File(selectedImage!.path),
+                                        fit: BoxFit.cover),
+                                    Positioned(
+                                        left: 8,
+                                        top: 8,
+                                        child: IconButton(
+                                            onPressed: () =>
+                                                setDialogState(() =>
+                                                    selectedImage =
+                                                        null),
+                                            style: IconButton
+                                                .styleFrom(
+                                                    backgroundColor:
+                                                        Colors
+                                                            .black87,
+                                                    foregroundColor:
+                                                        Colors
+                                                            .white),
+                                            icon: const Icon(
+                                                Icons.close)))
+                                  ]),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      // 🆕 اختيار النوع
                       DropdownButtonFormField<String>(
                         value: mediaType,
                         isExpanded: true,
@@ -1107,14 +1317,16 @@ class _HomeScreenState extends State<HomeScreen> {
                             value: 'manga',
                             child: Row(children: [
                               Icon(Icons.menu_book,
-                                  size: 16, color: Colors.orange),
+                                  size: 16,
+                                  color: Colors.orange),
                               SizedBox(width: 8),
                               Text('📖 مانغا'),
                             ]),
                           ),
                         ],
                         onChanged: (v) {
-                          setDialogState(() => mediaType = v ?? 'anime');
+                          setDialogState(
+                              () => mediaType = v ?? 'anime');
                         },
                       ),
                       const SizedBox(height: 12),
@@ -1122,7 +1334,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           controller: titleController,
                           decoration: const InputDecoration(
                               labelText: 'الاسم (اختياري)',
-                              prefixIcon: Icon(Icons.movie_outlined))),
+                              prefixIcon:
+                                  Icon(Icons.movie_outlined))),
                       const SizedBox(height: 12),
                       InkWell(
                         onTap: () async {
@@ -1136,8 +1349,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: InputDecorator(
                           decoration: const InputDecoration(
                               labelText: 'التصنيفات (اختياري)',
-                              prefixIcon: Icon(Icons.category_outlined),
-                              suffixIcon: Icon(Icons.arrow_drop_down)),
+                              prefixIcon:
+                                  Icon(Icons.category_outlined),
+                              suffixIcon:
+                                  Icon(Icons.arrow_drop_down)),
                           child: Text(
                             selectedGenres.isEmpty
                                 ? 'لم يتم اختيار تصنيف'
@@ -1152,30 +1367,33 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 12),
                       TextField(
                           controller: characterController,
-                          decoration: InputDecoration(
-                              labelText: isManga
-                                  ? 'الشخصية المفضلة (اختياري)'
-                                  : 'الشخصية المفضلة (اختياري)',
-                              prefixIcon: Icon(Icons.person_outline))),
+                          decoration: const InputDecoration(
+                              labelText:
+                                  'الشخصية المفضلة (اختياري)',
+                              prefixIcon:
+                                  Icon(Icons.person_outline))),
                       const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
                               child: TextField(
                                   controller: episodesController,
-                                  keyboardType: TextInputType.number,
+                                  keyboardType:
+                                      TextInputType.number,
                                   decoration: InputDecoration(
                                       labelText: isManga
                                           ? 'عدد الفصول'
                                           : 'عدد الحلقات',
                                       prefixIcon: Icon(isManga
                                           ? Icons.book
-                                          : Icons.play_circle_outline)))),
+                                          : Icons
+                                              .play_circle_outline)))),
                           const SizedBox(width: 10),
                           Expanded(
                               child: TextField(
                                   controller: yearController,
-                                  keyboardType: TextInputType.number,
+                                  keyboardType:
+                                      TextInputType.number,
                                   decoration: const InputDecoration(
                                       labelText: 'سنة النزول',
                                       prefixIcon: Icon(
@@ -1192,15 +1410,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                 : 'حالة المشاهدة (اختياري)'),
                         items: const [
                           DropdownMenuItem(
-                              value: '', child: Text('لم أحدد')),
+                              value: '',
+                              child: Text('لم أحدد')),
                           DropdownMenuItem(
-                              value: 'مكتمل', child: Text('مكتمل')),
+                              value: 'مكتمل',
+                              child: Text('مكتمل')),
                           DropdownMenuItem(
-                              value: 'أتابعه', child: Text('أتابعه')),
+                              value: 'أتابعه',
+                              child: Text('أتابعه')),
                           DropdownMenuItem(
-                              value: 'مخطط له', child: Text('مخطط له')),
+                              value: 'مخطط له',
+                              child: Text('مخطط له')),
                           DropdownMenuItem(
-                              value: 'متوقف', child: Text('متوقف')),
+                              value: 'متوقف',
+                              child: Text('متوقف')),
                         ],
                         onChanged: (value) {
                           if (value != null) {
@@ -1211,10 +1434,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 16),
                       Column(
                         children: [
-                          Text('تقييمك: ${rating.toStringAsFixed(1)} / 10',
+                          Text(
+                              'تقييمك: ${rating.toStringAsFixed(1)} / 10',
                               style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: primaryColorNotifier.value,
+                                  color:
+                                      primaryColorNotifier.value,
                                   fontSize: 16)),
                           Slider(
                             value: rating,
@@ -1222,9 +1447,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             max: 10,
                             divisions: 20,
                             label: rating.toStringAsFixed(1),
-                            activeColor: const Color(0xFFFFC857),
+                            activeColor:
+                                const Color(0xFFFFC857),
                             onChanged: (value) {
-                              setDialogState(() => rating = value);
+                              setDialogState(
+                                  () => rating = value);
                             },
                           ),
                         ],
@@ -1236,8 +1463,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           decoration: const InputDecoration(
                               labelText: 'ملخص القصة (اختياري)',
                               alignLabelWithHint: true,
-                              prefixIcon:
-                                  Icon(Icons.menu_book_outlined))),
+                              prefixIcon: Icon(
+                                  Icons.menu_book_outlined))),
                       const SizedBox(height: 12),
                       TextField(
                           controller: memoryController,
@@ -1245,34 +1472,43 @@ class _HomeScreenState extends State<HomeScreen> {
                           decoration: const InputDecoration(
                               labelText: 'ذكرياتك (اختياري)',
                               alignLabelWithHint: true,
-                              prefixIcon:
-                                  Icon(Icons.auto_awesome_outlined))),
+                              prefixIcon: Icon(
+                                  Icons.auto_awesome_outlined))),
                     ],
                   ),
                 ),
               ),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
+                    onPressed: () =>
+                        Navigator.pop(dialogContext),
                     child: const Text('إلغاء')),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                      backgroundColor: primaryColorNotifier.value),
+                      backgroundColor:
+                          primaryColorNotifier.value),
                   onPressed: () {
                     final anime = Anime(
-                      id: DateTime.now().microsecondsSinceEpoch.toString(),
+                      id: DateTime.now()
+                          .microsecondsSinceEpoch
+                          .toString(),
                       title: titleController.text.trim(),
                       genre: selectedGenres.join('، '),
-                      character: characterController.text.trim(),
-                      summary: summaryController.text.trim(),
+                      character:
+                          characterController.text.trim(),
+                      summary:
+                          summaryController.text.trim(),
                       memory: memoryController.text.trim(),
-                      episodes: int.tryParse(episodesController.text) ?? 0,
-                      releaseYear: int.tryParse(yearController.text),
+                      episodes: int.tryParse(
+                              episodesController.text) ??
+                          0,
+                      releaseYear:
+                          int.tryParse(yearController.text),
                       status: status,
                       rating: rating,
                       colorIndex: animes.length % colors.length,
                       date: DateTime.now().toIso8601String(),
-                      mediaType: mediaType, // 🆕
+                      mediaType: mediaType,
                     );
                     Navigator.pop(dialogContext, anime);
                   },
@@ -1296,7 +1532,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       if (selectedImage != null) {
-        result.imagePath = await _saveImageLocally(selectedImage!.path);
+        result.imagePath =
+            await _saveImageLocally(selectedImage!.path);
       }
       _allAnimes.add(result);
       animes.add(result);
@@ -1335,20 +1572,24 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر حفظ الصورة أو البيانات.')));
+          const SnackBar(
+              content: Text('تعذر حفظ الصورة أو البيانات.')));
     }
   }
 
   Widget _animeImage(Anime anime, Color color) {
     final path = anime.imagePath;
-    if (path != null && path.isNotEmpty && File(path).existsSync()) {
+    if (path != null &&
+        path.isNotEmpty &&
+        File(path).existsSync()) {
       return ClipRRect(
           borderRadius: BorderRadius.circular(13),
           child: Image.file(File(path),
               width: 50,
               height: 50,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _imagePlaceholder(color)));
+              errorBuilder: (_, __, ___) =>
+                  _imagePlaceholder(color)));
     }
     return _imagePlaceholder(color);
   }
@@ -1377,7 +1618,8 @@ class _HomeScreenState extends State<HomeScreen> {
             begin: Alignment.topRight,
             end: Alignment.bottomLeft),
         border: Border.all(
-            color: primaryColorNotifier.value.withOpacity(0.6), width: 1.5),
+            color: primaryColorNotifier.value.withOpacity(0.6),
+            width: 1.5),
         boxShadow: [
           BoxShadow(
               color: primaryColorNotifier.value.withOpacity(0.5),
@@ -1410,7 +1652,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: 13),
                 Expanded(
                     child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
                         children: [
                       Text('مرآة الأوتاكو',
                           style: TextStyle(
@@ -1420,7 +1663,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(height: 5),
                       Text('اكتشف ملامح ذوقك',
                           style: TextStyle(
-                              color: Colors.white70, fontSize: 12))
+                              color: Colors.white70,
+                              fontSize: 12))
                     ])),
                 Icon(Icons.arrow_back_ios_new,
                     color: Colors.white, size: 18),
@@ -1438,11 +1682,15 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: const LinearGradient(
-            colors: [Color(0xFF247BA0), Color(0xFF27866F), Color(0xFF202431)],
+            colors: [
+              Color(0xFF247BA0),
+              Color(0xFF27866F),
+              Color(0xFF202431)
+            ],
             begin: Alignment.topRight,
             end: Alignment.bottomLeft),
-        border:
-            Border.all(color: Colors.cyan.withOpacity(0.6), width: 1.5),
+        border: Border.all(
+            color: Colors.cyan.withOpacity(0.6), width: 1.5),
         boxShadow: [
           BoxShadow(
               color: Colors.cyan.withOpacity(0.5),
@@ -1461,7 +1709,8 @@ class _HomeScreenState extends State<HomeScreen> {
             Navigator.push(
                 context,
                 MaterialPageRoute(
-                    builder: (_) => const RandomPickerScreen()));
+                    builder: (_) =>
+                        const RandomPickerScreen()));
           },
           child: const Padding(
             padding: EdgeInsets.all(17),
@@ -1470,11 +1719,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 CircleAvatar(
                     radius: 25,
                     backgroundColor: Colors.white24,
-                    child: Icon(Icons.casino, color: Colors.white, size: 29)),
+                    child:
+                        Icon(Icons.casino, color: Colors.white, size: 29)),
                 SizedBox(width: 13),
                 Expanded(
                     child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
                         children: [
                       Text('قرعة الأنمي 🎲',
                           style: TextStyle(
@@ -1484,7 +1735,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(height: 5),
                       Text('ماذا أشاهد الآن؟',
                           style: TextStyle(
-                              color: Colors.white70, fontSize: 12))
+                              color: Colors.white70,
+                              fontSize: 12))
                     ])),
                 Icon(Icons.arrow_back_ios_new,
                     color: Colors.white, size: 18),
@@ -1517,8 +1769,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             borderRadius: BorderRadius.circular(13))),
                     Expanded(
                         child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment:
+                          MainAxisAlignment.center,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         Container(
                             width: 150,
@@ -1583,7 +1837,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-                shape: BoxShape.circle, color: color.withOpacity(0.2)),
+                shape: BoxShape.circle,
+                color: color.withOpacity(0.2)),
             child: Icon(icon, color: color, size: 30),
           ),
           const SizedBox(width: 12),
@@ -1592,7 +1847,8 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('أحدث إنجاز لك',
-                    style: TextStyle(color: Colors.white54, fontSize: 12)),
+                    style: TextStyle(
+                        color: Colors.white54, fontSize: 12)),
                 Text(title,
                     style: TextStyle(
                         color: color,
@@ -1632,7 +1888,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(15),
                       boxShadow: [
                         BoxShadow(
-                            color: primaryColor.withOpacity(0.5),
+                            color:
+                                primaryColor.withOpacity(0.5),
                             blurRadius: 12,
                             spreadRadius: 2)
                       ]),
@@ -1641,15 +1898,18 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 12),
               const Expanded(
                   child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                     Text('ذاكرة الأوتاكو',
                         style: TextStyle(
-                            fontSize: 23, fontWeight: FontWeight.w900)),
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900)),
                     SizedBox(height: 3),
                     Text('سجّل رحلتك. احفظ ذكرياتك.',
                         style: TextStyle(
-                            color: Colors.white60, fontSize: 12))
+                            color: Colors.white60,
+                            fontSize: 12))
                   ])),
               IconButton(
                   onPressed: addAnime,
@@ -1658,7 +1918,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
                       elevation: 8,
-                      shadowColor: primaryColor.withOpacity(0.7)),
+                      shadowColor:
+                          primaryColor.withOpacity(0.7)),
                   icon: const Icon(Icons.add)),
             ],
           ),
@@ -1683,7 +1944,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     end: Alignment.bottomLeft),
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(
-                    color: primaryColor.withOpacity(0.4), width: 1.5),
+                    color: primaryColor.withOpacity(0.4),
+                    width: 1.5),
                 boxShadow: [
                   BoxShadow(
                       color: primaryColor.withOpacity(0.3),
@@ -1698,10 +1960,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 10),
                 const Text('كل عمل يترك أثرًا.',
                     style: TextStyle(
-                        fontSize: 25, fontWeight: FontWeight.w900)),
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900)),
                 const SizedBox(height: 8),
-                Text('لديك ${animes.length} عمل في مجموعتك.',
-                    style: const TextStyle(color: Colors.white70)),
+                Text(
+                    'لديك ${animes.length} عمل في مجموعتك.',
+                    style: const TextStyle(
+                        color: Colors.white70)),
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
@@ -1710,15 +1975,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: primaryColor,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 13),
                         elevation: 10,
-                        shadowColor: primaryColor.withOpacity(0.8),
+                        shadowColor:
+                            primaryColor.withOpacity(0.8),
                         side: BorderSide(
-                            color: primaryColor.withOpacity(0.8),
+                            color:
+                                primaryColor.withOpacity(0.8),
                             width: 1.5)),
                     icon: const Icon(Icons.add_circle_outline),
                     label: const Text('أضف عملاً إلى مكتبتك',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
@@ -1728,7 +1997,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildContinueWatching(primaryColor),
           const SizedBox(height: 25),
           const Text('إحصائياتك',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 13),
           GridView.count(
             crossAxisCount: 2,
@@ -1741,10 +2011,13 @@ class _HomeScreenState extends State<HomeScreen> {
               _statCard('إجمالي الأعمال', '${animes.length}',
                   Icons.movie_creation_outlined, primaryColor),
               _statCard('مكتملة', '$completed',
-                  Icons.verified_outlined, const Color(0xFF27866F)),
+                  Icons.verified_outlined,
+                  const Color(0xFF27866F)),
               _statCard('أتابعه/أقرأه', '$watching',
-                  Icons.play_circle_outline, const Color(0xFF247BA0)),
-              _statCard('مخطط له', '$planned', Icons.bookmark_outline,
+                  Icons.play_circle_outline,
+                  const Color(0xFF247BA0)),
+              _statCard('مخطط له', '$planned',
+                  Icons.bookmark_outline,
                   const Color(0xFF8B65C6)),
             ],
           ),
@@ -1755,11 +2028,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: const Color(0xFF1B1F28),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(
-                    color: const Color(0xFFFFC857).withOpacity(0.3),
+                    color:
+                        const Color(0xFFFFC857).withOpacity(0.3),
                     width: 1),
                 boxShadow: [
                   BoxShadow(
-                      color: const Color(0xFFFFC857).withOpacity(0.2),
+                      color: const Color(0xFFFFC857)
+                          .withOpacity(0.2),
                       blurRadius: 15,
                       spreadRadius: 2)
                 ]),
@@ -1769,7 +2044,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 12),
               const Expanded(
                   child: Text('متوسط تقييماتك',
-                      style: TextStyle(fontWeight: FontWeight.bold))),
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold))),
               Text('${averageRating.toStringAsFixed(1)} / 10',
                   style: const TextStyle(
                       color: Color(0xFFFFC857),
@@ -1782,9 +2058,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const Expanded(
                 child: Text('أضيفت مؤخرًا',
                     style: TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w800))),
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800))),
             Text('${animes.length} عمل',
-                style: const TextStyle(color: Colors.white54))
+                style:
+                    const TextStyle(color: Colors.white54))
           ]),
           const SizedBox(height: 13),
           if (loading)
@@ -1801,7 +2079,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     size: 43, color: Colors.white38),
                 SizedBox(height: 12),
                 Text('مكتبتك تبدأ من هنا',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold)),
                 SizedBox(height: 6),
                 Text('أضف أول عمل وابدأ بتسجيل رحلتك.',
                     textAlign: TextAlign.center,
@@ -1810,10 +2089,11 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           else
             ...animes.reversed.take(5).map((anime) {
-              final color = colors[anime.colorIndex.abs() % colors.length];
-              // 🆕 استخدام مصطلحات المانغا
+              final color =
+                  colors[anime.colorIndex.abs() % colors.length];
               final details = [
-                if (anime.releaseYear != null) '${anime.releaseYear}',
+                if (anime.releaseYear != null)
+                  '${anime.releaseYear}',
                 if (anime.status.isNotEmpty) anime.status,
                 if (anime.episodes > 0) _episodesLabel(anime),
               ].join(' • ');
@@ -1853,8 +2133,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                     color: const Color(0xFF1B1F28),
                     borderRadius: BorderRadius.circular(17),
-                    border:
-                        Border.all(color: color.withOpacity(0.4), width: 1),
+                    border: Border.all(
+                        color: color.withOpacity(0.4),
+                        width: 1),
                     boxShadow: [
                       BoxShadow(
                           color: color.withOpacity(0.25),
@@ -1862,12 +2143,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           spreadRadius: 2)
                     ]),
                 child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 7),
                   leading: _animeImage(anime, color),
                   title: Row(
                     children: [
-                      // 🆕 شارة النوع
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 1),
@@ -1876,7 +2156,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ? Colors.orange
                                   : Colors.cyan)
                               .withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius:
+                              BorderRadius.circular(4),
                         ),
                         child: Text(
                           anime.isManga ? '📖' : '🎬',
@@ -1891,34 +2172,44 @@ class _HomeScreenState extends State<HomeScreen> {
                                 : anime.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textStyle.copyWith(shadows: [
-                              Shadow(
-                                  color: titleColor.withOpacity(0.6),
-                                  blurRadius: 10)
-                            ])),
+                            style: textStyle.copyWith(
+                                shadows: [
+                                  Shadow(
+                                      color: titleColor
+                                          .withOpacity(0.6),
+                                      blurRadius: 10)
+                                ])),
                       ),
                     ],
                   ),
                   subtitle: Text(
-                      details.isEmpty ? 'لم تُضف معلومات بعد' : details,
+                      details.isEmpty
+                          ? 'لم تُضف معلومات بعد'
+                          : details,
                       style: const TextStyle(
-                          color: Colors.white54, fontSize: 12)),
+                          color: Colors.white54,
+                          fontSize: 12)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (anime.rating > 0) ...[
                         const Icon(Icons.star_rounded,
                             size: 16, color: Color(0xFFFFC857)),
-                        Text('${anime.rating.toStringAsFixed(1)}/10',
-                            style: const TextStyle(fontSize: 12))
+                        Text(
+                            '${anime.rating.toStringAsFixed(1)}/10',
+                            style: const TextStyle(
+                                fontSize: 12))
                       ],
                       if (anime.globalRating != null) ...[
                         const SizedBox(width: 8),
                         const Icon(Icons.public,
                             size: 14, color: Colors.cyan),
-                        Text(anime.globalRating!.toStringAsFixed(1),
+                        Text(
+                            anime.globalRating!
+                                .toStringAsFixed(1),
                             style: const TextStyle(
-                                fontSize: 12, color: Colors.cyan))
+                                fontSize: 12,
+                                color: Colors.cyan))
                       ],
                     ],
                   ),
@@ -1929,16 +2220,19 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
             const Center(
                 child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment:
+                        MainAxisAlignment.center,
                     children: [
                   SizedBox(
                       width: 15,
                       height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2)),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2)),
                   SizedBox(width: 8),
                   Text('جارٍ جلب البيانات الناقصة في الخلفية...',
                       style: TextStyle(
-                          color: Colors.white54, fontSize: 11))
+                          color: Colors.white54,
+                          fontSize: 11))
                 ])),
           ],
         ],
@@ -1946,13 +2240,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _statCard(String title, String value, IconData icon, Color color) {
+  Widget _statCard(
+      String title, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
           color: const Color(0xFF1B1F28),
           borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: color.withOpacity(0.5), width: 1.5),
+          border: Border.all(
+              color: color.withOpacity(0.5), width: 1.5),
           boxShadow: [
             BoxShadow(
                 color: color.withOpacity(0.4),
@@ -1970,7 +2266,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: Colors.white60, fontSize: 11))),
+                        color: Colors.white60,
+                        fontSize: 11))),
             Text(value,
                 style: TextStyle(
                     color: color,
