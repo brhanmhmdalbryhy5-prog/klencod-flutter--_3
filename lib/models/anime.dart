@@ -1,4 +1,3 @@
-
 class Anime {
   String id;
   String title;
@@ -28,12 +27,11 @@ class Anime {
   List<Map<String, dynamic>> scenes;
   int? idMal;
   String mediaType;
-
-  // 🆕 التوصيات المحفوظة محلياً
   List<Map<String, dynamic>> cachedRecommendations;
-
-  // 🆕 تاريخ آخر تحديث للتوصيات
   int? recommendationsUpdatedAt;
+
+  // 🆕 إضافة يدوية إلى "استمر في المشاهدة"
+  bool manuallyInContinueWatching;
 
   Anime({
     required this.id,
@@ -66,40 +64,35 @@ class Anime {
     this.mediaType = 'anime',
     this.cachedRecommendations = const [],
     this.recommendationsUpdatedAt,
+    this.manuallyInContinueWatching = false, // 🆕
   });
+
+  // 🆕 مساعدات
+  bool get isManga => mediaType == 'manga';
+  bool get isCompleted =>
+      episodes > 0 && watchedEpisodes >= episodes;
+  bool get hasProgress =>
+      watchedEpisodes > 0 && !isCompleted;
+  bool get hasCachedRecommendations =>
+      cachedRecommendations.isNotEmpty;
 
   Map<String, dynamic> toJson() {
     return {
-      'id': id,
-      'title': title,
-      'status': status,
-      'genre': genre,
-      'character': character,
-      'summary': summary,
-      'memory': memory,
-      'episodes': episodes,
-      'watchedEpisodes': watchedEpisodes,
-      'rating': rating,
-      'favorite': favorite,
-      'colorIndex': colorIndex,
-      'date': date,
-      'imagePath': imagePath,
-      'backImagePath': backImagePath,
+      'id': id, 'title': title, 'status': status, 'genre': genre,
+      'character': character, 'summary': summary, 'memory': memory,
+      'episodes': episodes, 'watchedEpisodes': watchedEpisodes,
+      'rating': rating, 'favorite': favorite, 'colorIndex': colorIndex,
+      'date': date, 'imagePath': imagePath, 'backImagePath': backImagePath,
       'imageUrl': imageUrl,
-      'globalRating': globalRating,
-      'releaseYear': releaseYear,
-      'parentId': parentId,
-      'partName': partName,
+      'globalRating': globalRating, 'releaseYear': releaseYear,
+      'parentId': parentId, 'partName': partName,
       'videoPath': videoPaths.isNotEmpty ? videoPaths.first : videoPath,
       'videoPaths': videoPaths,
-      'characters': characters,
-      'studios': studios,
-      'format': format,
-      'scenes': scenes,
-      'idMal': idMal,
-      'mediaType': mediaType,
+      'characters': characters, 'studios': studios, 'format': format,
+      'scenes': scenes, 'idMal': idMal, 'mediaType': mediaType,
       'cachedRecommendations': cachedRecommendations,
       'recommendationsUpdatedAt': recommendationsUpdatedAt,
+      'manuallyInContinueWatching': manuallyInContinueWatching, // 🆕
     };
   }
 
@@ -140,27 +133,19 @@ class Anime {
       videoPath: json['videoPath'] as String?,
       videoPaths: migratedVideoPaths,
       characters: (json['characters'] as List?)
-              ?.map((e) => Map<String, dynamic>.from(e))
-              .toList() ??
-          [],
+              ?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
       studios: json['studios'] as String?,
       format: json['format'] as String?,
       scenes: (json['scenes'] as List?)
-              ?.map((e) => Map<String, dynamic>.from(e))
-              .toList() ??
-          [],
+              ?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
       idMal: (json['idMal'] as num?)?.toInt(),
       mediaType: json['mediaType'] as String? ?? 'anime',
       cachedRecommendations: (json['cachedRecommendations'] as List?)
-              ?.map((e) => Map<String, dynamic>.from(e))
-              .toList() ??
-          [],
+              ?.map((e) => Map<String, dynamic>.from(e)).toList() ?? [],
       recommendationsUpdatedAt:
           (json['recommendationsUpdatedAt'] as num?)?.toInt(),
+      manuallyInContinueWatching:
+          json['manuallyInContinueWatching'] as bool? ?? false, // 🆕
     );
   }
-
-  // 🆕 مساعدات
-  bool get isManga => mediaType == 'manga';
-  bool get hasCachedRecommendations => cachedRecommendations.isNotEmpty;
 }
