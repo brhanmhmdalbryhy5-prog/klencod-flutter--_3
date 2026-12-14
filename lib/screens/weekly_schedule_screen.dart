@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -39,7 +40,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
   Future<void> _init() async {
     await _loadWatchlist();
     await _loadFromCache();
-    // نجلب من الإنترنت في الخلفية بعد عرض الكاش
     _loadFromApi();
   }
 
@@ -51,7 +51,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     } catch (_) {}
   }
 
-  // 💾 تحميل من الكاش
   Future<void> _loadFromCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -79,7 +78,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     }
   }
 
-  // 💾 حفظ في الكاش
   Future<void> _saveToCache(List<AiringItem> items) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -94,12 +92,12 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     } catch (_) {}
   }
 
-  // 🌐 جلب من API (بدون فلترة — نفلتر محلياً)
   Future<void> _loadFromApi({bool showLoading = false}) async {
     if (showLoading && mounted) setState(() => _loading = true);
 
     try {
-      final items = await AnimeExtraService().fetchWeeklySchedule();
+      final items = await AnimeExtraService()
+          .fetchWeeklySchedule(downloadImages: true);
       if (!mounted) return;
 
       if (items.isNotEmpty) {
@@ -134,10 +132,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     }
   }
 
-  // 🔍 الفلترة على الكاش
   List<AiringItem> get _displayItems {
     final now = DateTime.now();
-    // تجاهل ما مضى أكثر من 12 ساعة
     var list = _items
         .where((i) =>
             i.airingAt.isAfter(now.subtract(const Duration(hours: 12))))
@@ -168,13 +164,13 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     return 'قبل ${diff.inDays} ي';
   }
 
-  // 👆 الضغط → صفحة المعاينة (لا تُحتسب في المكتبة)
   void _openPreview(AiringItem item) {
     HapticFeedback.selectionClick();
     final recItem = RecommendationItem(
       malId: item.mediaId,
       title: item.title,
       imageUrl: item.imageUrl,
+      imagePath: item.imagePath, // 🆕
       mediaType: 'ANIME',
     );
     Navigator.push(
@@ -217,7 +213,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // 🆕 شريط الكاش
                 Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 14, vertical: 8),
@@ -314,8 +309,33 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     );
   }
 
+  // 🆕 يستخدم imagePath أولاً
   Widget _card(AiringItem item, Color c) {
     final isToday = item.isToday;
+    final hasLocalImage =
+        item.imagePath != null && File(item.imagePath!).existsSync();
+
+    Widget imageWidget;
+    if (hasLocalImage) {
+      imageWidget = Image.file(
+        File(item.imagePath!),
+        width: 55,
+        height: 55,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _imagePlaceholder(c),
+      );
+    } else if (item.imageUrl != null) {
+      imageWidget = CachedNetworkImage(
+        imageUrl: item.imageUrl!,
+        width: 55,
+        height: 55,
+        fit: BoxFit.cover,
+        errorWidget: (_, __, ___) => _imagePlaceholder(c),
+      );
+    } else {
+      imageWidget = _imagePlaceholder(c);
+    }
+
     return GestureDetector(
       onTap: () => _openPreview(item),
       child: Container(
@@ -332,19 +352,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
         child: Row(children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: item.imageUrl != null
-                ? CachedNetworkImage(
-                    imageUrl: item.imageUrl!,
-                    width: 55,
-                    height: 55,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    width: 55,
-                    height: 55,
-                    color: Colors.black26,
-                    child: Icon(Icons.movie, color: c),
-                  ),
+            child: imageWidget,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -389,6 +397,15 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
               size: 12, color: Colors.white38),
         ]),
       ),
+    );
+  }
+
+  Widget _imagePlaceholder(Color c) {
+    return Container(
+      width: 55,
+      height: 55,
+      color: Colors.black26,
+      child: Icon(Icons.movie, color: c),
     );
   }
 
