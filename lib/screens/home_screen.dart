@@ -58,11 +58,6 @@ class _HomeScreenState extends State<HomeScreen> {
     'ألعاب', 'فنون قتالية', 'ساموراي', 'شياطين', 'إيسيكاي'
   ];
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 2000 لقب فريد — 50 بادئة × 40 نواة (مُبعثرة بمعامل أولي)
-  // كل 1 أنمي = لقب جديد | 2000 أنمي = كل الألقاب
-  // لا تشابه في البدايات (بفضل الـ prime scrambling)
-  // ══════════════════════════════════════════════════════════════
   static const List<String> _titlePrefixes = [
     'حارس', 'أمير', 'بطل', 'فارس', 'روح', 'قلب', 'ظل', 'نور', 'نجم', 'صقر',
     'نمر', 'تنين', 'فينيق', 'ساموراي', 'نينجا', 'ساحر', 'محارب', 'مستكشف',
@@ -81,11 +76,10 @@ class _HomeScreenState extends State<HomeScreen> {
     'الألحان', 'النغمات', 'الأصوات', 'الصور', 'الألوان', 'النجوم', 'الأكوان',
   ];
 
-  static const int _titlesPerLevel = 1; // كل أنمي = لقب جديد
+  static const int _titlesPerLevel = 1;
   static int get _totalTitles =>
-      _titlePrefixes.length * _titleCores.length; // = 2000
+      _titlePrefixes.length * _titleCores.length;
 
-  // 🆕 خوارزمية بعثرة: prime 997 coprime with 2000 → لا تكرار، تباين عالٍ
   static String _generateTitle(int index) {
     if (index < 0) index = 0;
     final i = index % _totalTitles;
@@ -93,6 +87,29 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefixIdx = scrambled % _titlePrefixes.length;
     final coreIdx = (scrambled ~/ _titlePrefixes.length) % _titleCores.length;
     return '${_titlePrefixes[prefixIdx]} ${_titleCores[coreIdx]}';
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 مساعدات النوع (أنمي / مانغا)
+  // ══════════════════════════════════════════════════════════════
+  String _episodeWord(Anime anime, {int count = 1}) {
+    if (anime.isManga) {
+      return count == 1 ? 'فصل' : 'فصول';
+    }
+    return count == 1 ? 'حلقة' : 'حلقات';
+  }
+
+  String _watchedVerb(Anime anime) =>
+      anime.isManga ? 'قرأت' : 'شاهدت';
+
+  String _watchedLabel(Anime anime) {
+    final total = anime.episodes == 0 ? '?' : '${anime.episodes}';
+    return '${_watchedVerb(anime)} ${anime.watchedEpisodes}/$total';
+  }
+
+  String _episodesLabel(Anime anime) {
+    if (anime.episodes <= 0) return '';
+    return '${anime.episodes} ${_episodeWord(anime, count: anime.episodes)}';
   }
 
   @override
@@ -206,20 +223,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 قائمة "استمر في المشاهدة"
-  // - يدعم التحديد اليدوي (فتُطبّق الفلاتر لكن التحديد يتجاوز limit)
-  // - الترتيب: حسب id (microseconds) → يعطي أدق ترتيب زمني
-  // - عند +1 تُحدَّث date → تظهر في القمة فوراً
+  // 🆕 قائمة "استمر في المشاهدة" (مُحدّثة)
   // ══════════════════════════════════════════════════════════════
   List<Anime> get _continueWatchingList {
     var list = _allAnimes.where((a) {
+      // الفلاتر المشتركة
       if (_continueHideCompleted && a.status == 'مكتمل') return false;
       if (_continueSeasonOnly && a.parentId == null) return false;
-      return a.watchedEpisodes > 0 &&
-          (a.episodes == 0 || a.watchedEpisodes < a.episodes);
+
+      // 🆕 إذا أُضيف يدوياً → يظهر دائماً
+      if (a.manuallyInContinueWatching) return true;
+
+      // تلقائياً: فقط إذا له تقدم ولم يكتمل
+      if (a.isCompleted) return false;
+      return a.watchedEpisodes > 0;
     }).toList();
 
-    // فلتر التحديد اليدوي
+    // فلتر التحديد اليدوي (من الإعدادات)
     if (_continueSelectedIds.isNotEmpty) {
       list = list.where((a) => _continueSelectedIds.contains(a.id)).toList();
     }
@@ -236,8 +256,12 @@ class _HomeScreenState extends State<HomeScreen> {
         break;
       case 'newest':
       default:
-        // 🆕 ترتيب أدق: id = microsecondsSinceEpoch
+        // 🆕 الأولوية للمُضافة يدوياً (تظهر أولاً)
         list.sort((a, b) {
+          final manA = a.manuallyInContinueWatching ? 1 : 0;
+          final manB = b.manuallyInContinueWatching ? 1 : 0;
+          if (manA != manB) return manB.compareTo(manA);
+
           final idA = int.tryParse(a.id) ?? 0;
           final idB = int.tryParse(b.id) ?? 0;
           if (idA != idB) return idB.compareTo(idA);
@@ -248,7 +272,6 @@ class _HomeScreenState extends State<HomeScreen> {
         break;
     }
 
-    // إذا كان المستخدم اختار يدوياً → لا تُطبّق limit
     if (_continueSelectedIds.isNotEmpty) return list;
     if (_continueLimit > 0) return list.take(_continueLimit).toList();
     return list;
@@ -258,9 +281,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (anime.episodes > 0 && anime.watchedEpisodes >= anime.episodes) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('✅ هذا الأنمي مكتمل بالفعل'),
-              duration: Duration(seconds: 1)),
+          SnackBar(
+              content: Text(
+                  '✅ هذا ${anime.isManga ? "العمل" : "الأنمي"} مكتمل بالفعل'),
+              duration: const Duration(seconds: 1)),
         );
       }
       return;
@@ -272,7 +296,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (idx == -1) return;
 
     all[idx].watchedEpisodes++;
-    // 🆕 تحديث date → يجعلها الأولى في "استمر في المشاهدة"
     all[idx].date = DateTime.now().toIso8601String();
 
     final isNowComplete = all[idx].episodes > 0 &&
@@ -293,11 +316,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (mounted) {
+      final verb = anime.isManga ? 'قرأت' : 'شاهدت';
+      final unit = _episodeWord(anime,
+          count: all[idx].watchedEpisodes);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isNowComplete
               ? '🎉 اكتمل ${anime.title}!'
-              : '➕ ${anime.title}: ${all[idx].watchedEpisodes}/${anime.episodes}'),
+              : '➕ ${anime.title}: $verb ${all[idx].watchedEpisodes}/${anime.episodes} $unit'),
           duration: const Duration(milliseconds: 1500),
           backgroundColor: isNowComplete ? Colors.green : Colors.blue,
         ),
@@ -396,8 +422,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         width: 60,
                         height: 80,
                         color: primaryColor.withOpacity(0.2),
-                        child:
-                            Icon(Icons.movie, color: primaryColor, size: 28),
+                        child: Icon(
+                            anime.isManga
+                                ? Icons.menu_book
+                                : Icons.movie,
+                            color: primaryColor,
+                            size: 28),
                       ),
               ),
               const SizedBox(width: 12),
@@ -405,6 +435,51 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        // 🆕 شارة النوع
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: (anime.isManga
+                                    ? Colors.orange
+                                    : Colors.cyan)
+                                .withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            anime.isManga ? 'مانغا' : 'أنمي',
+                            style: TextStyle(
+                              fontSize: 8,
+                              fontWeight: FontWeight.bold,
+                              color: anime.isManga
+                                  ? Colors.orange
+                                  : Colors.cyan,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        if (anime.manuallyInContinueWatching)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              '📌 مثبّت',
+                              style: TextStyle(
+                                fontSize: 8,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
                     Text(anime.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -412,7 +487,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 4),
                     Text(
-                      'شاهدت ${anime.watchedEpisodes}/${anime.episodes == 0 ? "?" : anime.episodes}',
+                      _watchedLabel(anime), // 🆕
                       style: const TextStyle(
                           color: Colors.white54, fontSize: 11),
                     ),
@@ -441,8 +516,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _plusOneButton(Anime anime, Color primaryColor,
       {bool mini = false}) {
-    final isComplete =
-        anime.episodes > 0 && anime.watchedEpisodes >= anime.episodes;
+    final isComplete = anime.isCompleted;
     return Material(
       color: isComplete ? Colors.white12 : primaryColor,
       borderRadius: BorderRadius.circular(mini ? 8 : 10),
@@ -522,8 +596,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                 fit: BoxFit.cover)
                             : Container(
                                 color: primaryColor.withOpacity(0.2),
-                                child: Icon(Icons.movie,
-                                    color: primaryColor, size: 32)),
+                                child: Icon(
+                                    anime.isManga
+                                        ? Icons.menu_book
+                                        : Icons.movie,
+                                    color: primaryColor,
+                                    size: 32)),
                         Positioned(
                           left: 6,
                           bottom: 6,
@@ -611,8 +689,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   else
                     Container(
                         color: primaryColor.withOpacity(0.3),
-                        child: Icon(Icons.movie,
-                            color: primaryColor, size: 60)),
+                        child: Icon(
+                            anime.isManga
+                                ? Icons.menu_book
+                                : Icons.movie,
+                            color: primaryColor,
+                            size: 60)),
                   Container(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
@@ -643,7 +725,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Colors.white)),
                         const SizedBox(height: 4),
                         Text(
-                            'شاهدت ${anime.watchedEpisodes}/${anime.episodes == 0 ? "?" : anime.episodes}',
+                            _watchedLabel(anime), // 🆕
                             style: const TextStyle(
                                 color: Colors.white70, fontSize: 11)),
                         const SizedBox(height: 6),
@@ -678,7 +760,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ─── 🆕 نمط 5: شريط أفقي (Carousel) — أضيف زر +1 ───
   Widget _buildCarouselLayout(List<Anime> list, Color primaryColor) {
     return SizedBox(
       height: 210,
@@ -727,8 +808,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   fit: BoxFit.cover)
                               : Container(
                                   color: primaryColor.withOpacity(0.2),
-                                  child: Icon(Icons.movie,
-                                      color: primaryColor, size: 32)),
+                                  child: Icon(
+                                      anime.isManga
+                                          ? Icons.menu_book
+                                          : Icons.movie,
+                                      color: primaryColor,
+                                      size: 32)),
                           Positioned(
                             left: 6,
                             right: 6,
@@ -769,7 +854,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                       color: Colors.white54,
                                       fontSize: 9)),
                             ),
-                            // 🆕 زر +1 داخل الشريط
                             _plusOneButton(anime, primaryColor, mini: true),
                           ],
                         ),
@@ -816,8 +900,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: 40,
                       height: 40,
                       color: primaryColor.withOpacity(0.2),
-                      child: Icon(Icons.movie,
-                          color: primaryColor, size: 20),
+                      child: Icon(
+                          anime.isManga
+                              ? Icons.menu_book
+                              : Icons.movie,
+                          color: primaryColor,
+                          size: 20),
                     ),
             ),
             title: Text(anime.title,
@@ -829,8 +917,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 '${anime.watchedEpisodes}/${anime.episodes == 0 ? "?" : anime.episodes}',
                 style:
                     const TextStyle(color: Colors.white54, fontSize: 10)),
-            trailing:
-                _plusOneButton(anime, primaryColor, mini: true),
+            trailing: _plusOneButton(anime, primaryColor, mini: true),
           ),
         );
       }).toList(),
@@ -915,6 +1002,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final memoryController = TextEditingController();
 
     String status = '';
+    String mediaType = 'anime'; // 🆕
     double rating = 0.0;
     XFile? selectedImage;
     List<String> selectedGenres = [];
@@ -924,9 +1012,11 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final isManga = mediaType == 'manga';
+
             return AlertDialog(
               backgroundColor: const Color(0xFF1B1F28),
-              title: const Text('إضافة أنمي جديد',
+              title: const Text('إضافة عمل جديد',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               content: SizedBox(
                 width: 420,
@@ -969,7 +1059,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                               primaryColorNotifier.value),
                                       const SizedBox(height: 9),
                                       const Text(
-                                          'اختر صورة للأنمي (اختياري)'),
+                                          'اختر صورة (اختياري)'),
                                       const SizedBox(height: 4),
                                       const Text(
                                           'اضغط هنا لفتح المعرض',
@@ -996,16 +1086,42 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Align(
-                          alignment: Alignment.centerRight,
-                          child: Text('المعلومات (كلها اختيارية)',
-                              style: TextStyle(
-                                  color: Colors.white60, fontSize: 12))),
-                      const SizedBox(height: 10),
+                      // 🆕 اختيار النوع
+                      DropdownButtonFormField<String>(
+                        value: mediaType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'النوع',
+                            prefixIcon: Icon(Icons.category)),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'anime',
+                            child: Row(children: [
+                              Icon(Icons.movie,
+                                  size: 16, color: Colors.cyan),
+                              SizedBox(width: 8),
+                              Text('🎬 أنمي'),
+                            ]),
+                          ),
+                          DropdownMenuItem(
+                            value: 'manga',
+                            child: Row(children: [
+                              Icon(Icons.menu_book,
+                                  size: 16, color: Colors.orange),
+                              SizedBox(width: 8),
+                              Text('📖 مانغا'),
+                            ]),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          setDialogState(() => mediaType = v ?? 'anime');
+                        },
+                      ),
+                      const SizedBox(height: 12),
                       TextField(
                           controller: titleController,
                           decoration: const InputDecoration(
-                              labelText: 'اسم الأنمي (اختياري)',
+                              labelText: 'الاسم (اختياري)',
                               prefixIcon: Icon(Icons.movie_outlined))),
                       const SizedBox(height: 12),
                       InkWell(
@@ -1036,8 +1152,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 12),
                       TextField(
                           controller: characterController,
-                          decoration: const InputDecoration(
-                              labelText: 'الشخصية المفضلة (اختياري)',
+                          decoration: InputDecoration(
+                              labelText: isManga
+                                  ? 'الشخصية المفضلة (اختياري)'
+                                  : 'الشخصية المفضلة (اختياري)',
                               prefixIcon: Icon(Icons.person_outline))),
                       const SizedBox(height: 12),
                       Row(
@@ -1046,10 +1164,13 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: TextField(
                                   controller: episodesController,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                      labelText: 'عدد الحلقات',
-                                      prefixIcon: Icon(
-                                          Icons.play_circle_outline)))),
+                                  decoration: InputDecoration(
+                                      labelText: isManga
+                                          ? 'عدد الفصول'
+                                          : 'عدد الحلقات',
+                                      prefixIcon: Icon(isManga
+                                          ? Icons.book
+                                          : Icons.play_circle_outline)))),
                           const SizedBox(width: 10),
                           Expanded(
                               child: TextField(
@@ -1065,8 +1186,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       DropdownButtonFormField<String>(
                         value: status,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'حالة المشاهدة (اختياري)'),
+                        decoration: InputDecoration(
+                            labelText: isManga
+                                ? 'حالة القراءة (اختياري)'
+                                : 'حالة المشاهدة (اختياري)'),
                         items: const [
                           DropdownMenuItem(
                               value: '', child: Text('لم أحدد')),
@@ -1120,7 +1243,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           controller: memoryController,
                           maxLines: 3,
                           decoration: const InputDecoration(
-                              labelText: 'ذكرياتك مع الأنمي (اختياري)',
+                              labelText: 'ذكرياتك (اختياري)',
                               alignLabelWithHint: true,
                               prefixIcon:
                                   Icon(Icons.auto_awesome_outlined))),
@@ -1149,10 +1272,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       rating: rating,
                       colorIndex: animes.length % colors.length,
                       date: DateTime.now().toIso8601String(),
+                      mediaType: mediaType, // 🆕
                     );
                     Navigator.pop(dialogContext, anime);
                   },
-                  child: const Text('حفظ الأنمي'),
+                  child: const Text('حفظ'),
                 ),
               ],
             );
@@ -1195,8 +1319,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text(saved ? 'تم حفظ الأنمي في مكتبتك' : 'تعذر حفظ البيانات.')));
+          content: Text(saved
+              ? 'تم حفظ ${result.isManga ? "المانغا" : "الأنمي"} في مكتبتك'
+              : 'تعذر حفظ البيانات.')));
 
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('auto_fetch_enabled') ?? false) {
@@ -1268,8 +1393,10 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             HapticFeedback.lightImpact();
             AppEvents.fire('thinking');
-            Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const OtakuOracleScreen()));
+            Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const OtakuOracleScreen()));
           },
           child: const Padding(
             padding: EdgeInsets.all(17),
@@ -1291,7 +1418,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontSize: 18,
                               fontWeight: FontWeight.w900)),
                       SizedBox(height: 5),
-                      Text('اكتشف ملامح ذوقك في عالم الأنمي',
+                      Text('اكتشف ملامح ذوقك',
                           style: TextStyle(
                               color: Colors.white70, fontSize: 12))
                     ])),
@@ -1331,8 +1458,10 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             HapticFeedback.lightImpact();
             AppEvents.fire('random_pick');
-            Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const RandomPickerScreen()));
+            Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const RandomPickerScreen()));
           },
           child: const Padding(
             padding: EdgeInsets.all(17),
@@ -1524,7 +1653,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ])),
               IconButton(
                   onPressed: addAnime,
-                  tooltip: 'إضافة أنمي',
+                  tooltip: 'إضافة عمل جديد',
                   style: IconButton.styleFrom(
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
@@ -1567,11 +1696,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Text('سجلّك الخاص',
                     style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 10),
-                const Text('كل أنمي يترك أثرًا.',
+                const Text('كل عمل يترك أثرًا.',
                     style: TextStyle(
                         fontSize: 25, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 8),
-                Text('لديك ${animes.length} أنمي في مجموعتك.',
+                Text('لديك ${animes.length} عمل في مجموعتك.',
                     style: const TextStyle(color: Colors.white70)),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -1588,7 +1717,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: primaryColor.withOpacity(0.8),
                             width: 1.5)),
                     icon: const Icon(Icons.add_circle_outline),
-                    label: const Text('أضف أنمي إلى مكتبتك',
+                    label: const Text('أضف عملاً إلى مكتبتك',
                         style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
@@ -1609,13 +1738,13 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisSpacing: 11,
             childAspectRatio: 1.65,
             children: [
-              _statCard('إجمالي الأنميات', '${animes.length}',
+              _statCard('إجمالي الأعمال', '${animes.length}',
                   Icons.movie_creation_outlined, primaryColor),
-              _statCard('أنميات مكتملة', '$completed',
+              _statCard('مكتملة', '$completed',
                   Icons.verified_outlined, const Color(0xFF27866F)),
-              _statCard('أتابعها الآن', '$watching',
+              _statCard('أتابعه/أقرأه', '$watching',
                   Icons.play_circle_outline, const Color(0xFF247BA0)),
-              _statCard('مخطط لها', '$planned', Icons.bookmark_outline,
+              _statCard('مخطط له', '$planned', Icons.bookmark_outline,
                   const Color(0xFF8B65C6)),
             ],
           ),
@@ -1654,7 +1783,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text('أضيفت مؤخرًا',
                     style: TextStyle(
                         fontSize: 20, fontWeight: FontWeight.w800))),
-            Text('${animes.length} أنمي',
+            Text('${animes.length} عمل',
                 style: const TextStyle(color: Colors.white54))
           ]),
           const SizedBox(height: 13),
@@ -1674,7 +1803,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text('مكتبتك تبدأ من هنا',
                     style: TextStyle(fontWeight: FontWeight.bold)),
                 SizedBox(height: 6),
-                Text('أضف أول أنمي وابدأ بتسجيل رحلتك.',
+                Text('أضف أول عمل وابدأ بتسجيل رحلتك.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white54))
               ]),
@@ -1682,11 +1811,13 @@ class _HomeScreenState extends State<HomeScreen> {
           else
             ...animes.reversed.take(5).map((anime) {
               final color = colors[anime.colorIndex.abs() % colors.length];
+              // 🆕 استخدام مصطلحات المانغا
               final details = [
                 if (anime.releaseYear != null) '${anime.releaseYear}',
                 if (anime.status.isNotEmpty) anime.status,
-                if (anime.episodes > 0) '${anime.episodes} حلقة'
+                if (anime.episodes > 0) _episodesLabel(anime),
               ].join(' • ');
+
               final fontName = fontNotifier.value;
               final titleColor = titleColorNotifier.value;
               TextStyle textStyle;
@@ -1734,17 +1865,40 @@ class _HomeScreenState extends State<HomeScreen> {
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   leading: _animeImage(anime, color),
-                  title: Text(
-                      anime.title.trim().isEmpty
-                          ? 'أنمي بدون اسم'
-                          : anime.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textStyle.copyWith(shadows: [
-                        Shadow(
-                            color: titleColor.withOpacity(0.6),
-                            blurRadius: 10)
-                      ])),
+                  title: Row(
+                    children: [
+                      // 🆕 شارة النوع
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: (anime.isManga
+                                  ? Colors.orange
+                                  : Colors.cyan)
+                              .withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          anime.isManga ? '📖' : '🎬',
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                            anime.title.trim().isEmpty
+                                ? 'بدون اسم'
+                                : anime.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textStyle.copyWith(shadows: [
+                              Shadow(
+                                  color: titleColor.withOpacity(0.6),
+                                  blurRadius: 10)
+                            ])),
+                      ),
+                    ],
+                  ),
                   subtitle: Text(
                       details.isEmpty ? 'لم تُضف معلومات بعد' : details,
                       style: const TextStyle(
