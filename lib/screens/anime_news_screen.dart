@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_events.dart';
 import '../main.dart';
@@ -38,11 +39,16 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   DateTime? _lastFetch;
   bool _loading = true;
 
+  // 🆕 أوضاع العرض
+  static const String _viewModeKey = 'news_view_mode';
+  int _viewMode = 0; // 0=list, 1=grid2, 2=cinematic, 3=compact
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() => setState(() {}));
+    _loadViewMode();
     _load();
     _manager.restoreIfAny();
   }
@@ -53,11 +59,60 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     super.dispose();
   }
 
+  Future<void> _loadViewMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _viewMode = prefs.getInt(_viewModeKey) ?? 0;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveViewMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_viewModeKey, _viewMode);
+    } catch (_) {}
+  }
+
+  void _cycleViewMode() {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _viewMode = (_viewMode + 1) % 4;
+    });
+    _saveViewMode();
+  }
+
+  IconData _viewModeIcon() {
+    switch (_viewMode) {
+      case 1: return Icons.grid_view_rounded;
+      case 2: return Icons.view_carousel_outlined;
+      case 3: return Icons.view_headline;
+      default: return Icons.view_agenda_outlined;
+    }
+  }
+
+  String _viewModeLabel() {
+    switch (_viewMode) {
+      case 1: return 'شبكة 2×2';
+      case 2: return 'سينمائي';
+      case 3: return 'مضغوط';
+      default: return 'قائمة';
+    }
+  }
+
   Future<void> _load() async {
     final news = await _service.loadNews();
     final lf = await _service.getLastFetch();
     final watchlist = await _watchlistService.load();
     final marked = await _markedService.getAll();
+
+    // 🆕 مزامنة التواريخ
+    try {
+      await _markedService.syncWithLatestNews(news);
+    } catch (_) {}
+
     if (!mounted) return;
     setState(() {
       _news = news;
@@ -105,7 +160,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 التأشيرة (Mark)
+  // التأشيرة
   // ══════════════════════════════════════════════════════════════
   Future<void> _toggleMark(AnimeNews news) async {
     HapticFeedback.lightImpact();
@@ -128,7 +183,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     await _markedService.markAnime(news);
     if (mounted) setState(() => _markedIds.add(news.malId));
 
-    // إذا نزل بالفعل → أشعر المستخدم فوراً
     if (news.isReleased) {
       await _markedService.markAsNotified(news.malId);
       if (mounted) {
@@ -144,8 +198,8 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content:
-                Text('🔔 سنُشعرك عند نزول "${news.displayTitle}"'),
+            content: Text(
+                '🔔 سنُشعرك عند نزول "${news.displayTitle}"'),
             backgroundColor: Colors.cyan,
             duration: const Duration(seconds: 2),
           ),
@@ -154,9 +208,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // إضافة خبر إلى قائمة المتابعة (بدون تغيير)
-  // ══════════════════════════════════════════════════════════════
   Future<void> _addNewsToWatchlist(AnimeNews news) async {
     final exists = _watchlist.any((w) => w.malId == news.malId);
     if (exists) {
@@ -236,6 +287,13 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
             style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         actions: [
+          // 🆕 زر تبديل العرض
+          if (_tabController.index == 0 && _news.isNotEmpty)
+            IconButton(
+              tooltip: 'العرض: ${_viewModeLabel()}',
+              icon: Icon(_viewModeIcon()),
+              onPressed: _cycleViewMode,
+            ),
           if (_tabController.index == 0 && _news.isNotEmpty)
             IconButton(
               tooltip: 'مسح الأخبار',
@@ -316,24 +374,91 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
             return _buildStatusCard(p, primaryColor);
           },
         ),
+        // 🆕 شريط معلومات العرض الحالي
+        if (_news.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: Row(
+              children: [
+                Icon(_viewModeIcon(),
+                    size: 14, color: Colors.white60),
+                const SizedBox(width: 6),
+                Text('العرض: ${_viewModeLabel()}',
+                    style: const TextStyle(
+                        fontSize: 10, color: Colors.white60)),
+                const Spacer(),
+                if (_markedIds.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.notifications_active,
+                            size: 10, color: Colors.amber),
+                        const SizedBox(width: 3),
+                        Text('${_markedIds.length}',
+                            style: const TextStyle(
+                                fontSize: 10,
+                                color: Colors.amber,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Expanded(
           child: _news.isEmpty
               ? _buildEmptyNewsState(primaryColor)
               : RefreshIndicator(
                   onRefresh: _load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
-                    itemCount: _news.length,
-                    itemBuilder: (context, index) =>
-                        _buildNewsCard(_news[index], primaryColor),
-                  ),
+                  child: _buildNewsContent(primaryColor),
                 ),
         ),
       ],
     );
   }
 
-  Widget _buildNewsCard(AnimeNews news, Color primaryColor) {
+  // 🆕 اختيار طريقة العرض
+  Widget _buildNewsContent(Color primaryColor) {
+    switch (_viewMode) {
+      case 1:
+        return _buildGrid2View(primaryColor);
+      case 2:
+        return _buildCinematicView(primaryColor);
+      case 3:
+        return _buildCompactView(primaryColor);
+      case 0:
+      default:
+        return _buildListView(primaryColor);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // عرض 0: القائمة (ListView)
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildListView(Color primaryColor) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+      itemCount: _news.length,
+      itemBuilder: (context, index) =>
+          _buildListCard(_news[index], primaryColor),
+    );
+  }
+
+  Widget _buildListCard(AnimeNews news, Color primaryColor) {
     final hasImage =
         news.imagePath != null && File(news.imagePath!).existsSync();
     final isSoon = news.isSoon;
@@ -416,7 +541,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
                                   fontSize: 14),
                             ),
                           ),
-                          // 🆕 شارة "مؤشَّر"
                           if (isMarked)
                             Container(
                               margin: const EdgeInsets.only(left: 6),
@@ -529,7 +653,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
                   ),
                   Column(
                     children: [
-                      // 🆕 زر التأشيرة
                       IconButton(
                         tooltip: isMarked
                             ? 'إلغاء التأشير'
@@ -578,7 +701,634 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // بطاقة الحالة الذكية (بدون تغيير)
+  // عرض 1: شبكة 2×2
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildGrid2View(Color primaryColor) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+      itemCount: _news.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 12,
+        childAspectRatio: 0.62,
+      ),
+      itemBuilder: (context, index) =>
+          _buildGrid2Card(_news[index], primaryColor),
+    );
+  }
+
+  Widget _buildGrid2Card(AnimeNews news, Color primaryColor) {
+    final hasImage =
+        news.imagePath != null && File(news.imagePath!).existsSync();
+    final isSoon = news.isSoon;
+    final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
+    final isMarked = _markedIds.contains(news.malId);
+    final isReleased = news.releaseDate.isBefore(DateTime.now());
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1F28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isMarked
+              ? Colors.amber.withOpacity(0.7)
+              : isSoon
+                  ? Colors.orangeAccent.withOpacity(0.6)
+                  : primaryColor.withOpacity(0.3),
+          width: isMarked ? 2 : (isSoon ? 2 : 1),
+        ),
+        boxShadow: [
+          if (isMarked)
+            BoxShadow(
+              color: Colors.amber.withOpacity(0.3),
+              blurRadius: 15,
+              spreadRadius: 2,
+            )
+          else if (isSoon)
+            BoxShadow(
+              color: Colors.orangeAccent.withOpacity(0.3),
+              blurRadius: 15,
+              spreadRadius: 2,
+            ),
+        ],
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => AnimeNewsDetailsScreen(news: news)),
+          );
+          _load();
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(13)),
+                    child: hasImage
+                        ? Image.file(File(news.imagePath!),
+                            fit: BoxFit.cover)
+                        : Container(
+                            color: primaryColor.withOpacity(0.2),
+                            child: Icon(Icons.movie,
+                                color: primaryColor, size: 40),
+                          ),
+                  ),
+                  // شارة "مؤشَّر"
+                  if (isMarked)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: isReleased
+                                  ? Colors.greenAccent
+                                  : Colors.amber),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isReleased
+                                  ? Icons.check_circle
+                                  : Icons.notifications_active,
+                              size: 11,
+                              color: isReleased
+                                  ? Colors.greenAccent
+                                  : Colors.amber,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  // زر الحفظ
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Material(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: isInWatchlist
+                            ? null
+                            : () => _addNewsToWatchlist(news),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            isInWatchlist
+                                ? Icons.bookmark
+                                : Icons.bookmark_border,
+                            color: isInWatchlist
+                                ? Colors.greenAccent
+                                : Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    news.displayTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Icon(Icons.calendar_today,
+                        size: 11,
+                        color: isSoon
+                            ? Colors.orangeAccent
+                            : Colors.cyan),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        _formatDate(news.releaseDate),
+                        style: TextStyle(
+                            fontSize: 10,
+                            color: isSoon
+                                ? Colors.orangeAccent
+                                : Colors.cyan,
+                            fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 3),
+                  LiveCountdown(
+                    targetDate: news.releaseDate,
+                    compact: true,
+                    color: isSoon ? Colors.orangeAccent : Colors.cyan,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        news.format.isNotEmpty ? news.format : '—',
+                        style: const TextStyle(
+                            fontSize: 9, color: Colors.white54),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: isMarked
+                          ? 'إلغاء التأشير'
+                          : 'ذكّرني عند النزول',
+                      icon: Icon(
+                        isMarked
+                            ? Icons.notifications_active
+                            : Icons.notifications_none,
+                        color: isMarked
+                            ? (isReleased
+                                ? Colors.greenAccent
+                                : Colors.amber)
+                            : primaryColor,
+                        size: 18,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => _toggleMark(news),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // عرض 2: سينمائي
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildCinematicView(Color primaryColor) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+      itemCount: _news.length,
+      itemBuilder: (context, index) =>
+          _buildCinematicCard(_news[index], primaryColor),
+    );
+  }
+
+  Widget _buildCinematicCard(AnimeNews news, Color primaryColor) {
+    final hasImage =
+        news.imagePath != null && File(news.imagePath!).existsSync();
+    final isSoon = news.isSoon;
+    final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
+    final isMarked = _markedIds.contains(news.malId);
+    final isReleased = news.releaseDate.isBefore(DateTime.now());
+
+    return GestureDetector(
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+              builder: (_) => AnimeNewsDetailsScreen(news: news)),
+        );
+        _load();
+      },
+      child: Container(
+        height: 220,
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: (isMarked
+                      ? Colors.amber
+                      : isSoon
+                          ? Colors.orangeAccent
+                          : primaryColor)
+                  .withOpacity(0.4),
+              blurRadius: 20,
+              spreadRadius: 3,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (hasImage)
+                Image.file(File(news.imagePath!), fit: BoxFit.cover)
+              else
+                Container(
+                  color: primaryColor.withOpacity(0.3),
+                  child: Icon(Icons.movie, color: primaryColor, size: 60),
+                ),
+              // تدرج
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      Colors.black87,
+                      Colors.black,
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.3, 0.7, 1.0],
+                  ),
+                ),
+              ),
+              // إطار إذا مؤشَّر أو قريب
+              if (isMarked || isSoon)
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isMarked
+                          ? Colors.amber
+                          : Colors.orangeAccent,
+                      width: 2.5,
+                    ),
+                  ),
+                ),
+              // شارات أعلى
+              if (isMarked)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: isReleased
+                              ? Colors.greenAccent
+                              : Colors.amber),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isReleased
+                              ? Icons.check_circle
+                              : Icons.notifications_active,
+                          size: 13,
+                          color: isReleased
+                              ? Colors.greenAccent
+                              : Colors.amber,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          isReleased ? 'نزل' : 'مؤشَّر',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isReleased
+                                ? Colors.greenAccent
+                                : Colors.amber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              // أزرار على الجانب
+              Positioned(
+                top: 10,
+                left: 10,
+                child: Column(
+                  children: [
+                    _cinematicButton(
+                      icon: isMarked
+                          ? Icons.notifications_active
+                          : Icons.notifications_none,
+                      color: isMarked
+                          ? (isReleased
+                              ? Colors.greenAccent
+                              : Colors.amber)
+                          : Colors.white,
+                      onTap: () => _toggleMark(news),
+                    ),
+                    const SizedBox(height: 8),
+                    _cinematicButton(
+                      icon: isInWatchlist
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                      color: isInWatchlist
+                          ? Colors.greenAccent
+                          : Colors.white,
+                      onTap: isInWatchlist
+                          ? null
+                          : () => _addNewsToWatchlist(news),
+                    ),
+                  ],
+                ),
+              ),
+              // المحتوى الأسفل
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      news.displayTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        shadows: [
+                          Shadow(
+                              color: Colors.black87,
+                              blurRadius: 10),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      Icon(Icons.calendar_today,
+                          size: 13,
+                          color: isSoon
+                              ? Colors.orangeAccent
+                              : Colors.cyan),
+                      const SizedBox(width: 4),
+                      Text(
+                        _formatDate(news.releaseDate),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: isSoon
+                                ? Colors.orangeAccent
+                                : Colors.cyan,
+                            fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 8),
+                      LiveCountdown(
+                        targetDate: news.releaseDate,
+                        compact: true,
+                        color: isSoon
+                            ? Colors.orangeAccent
+                            : Colors.cyan,
+                      ),
+                    ]),
+                    const SizedBox(height: 4),
+                    if (news.format.isNotEmpty || news.episodes > 0)
+                      Text(
+                        '${news.format}${news.episodes > 0 ? " • ${news.episodes} حلقة" : ""}',
+                        style: const TextStyle(
+                            fontSize: 11, color: Colors.white70),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cinematicButton({
+    required IconData icon,
+    required Color color,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.black54,
+      borderRadius: BorderRadius.circular(30),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(30),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, color: color, size: 20),
+        ),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // عرض 3: مضغوط
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildCompactView(Color primaryColor) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+      itemCount: _news.length,
+      itemBuilder: (context, index) =>
+          _buildCompactCard(_news[index], primaryColor),
+    );
+  }
+
+  Widget _buildCompactCard(AnimeNews news, Color primaryColor) {
+    final hasImage =
+        news.imagePath != null && File(news.imagePath!).existsSync();
+    final isSoon = news.isSoon;
+    final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
+    final isMarked = _markedIds.contains(news.malId);
+    final isReleased = news.releaseDate.isBefore(DateTime.now());
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1F28),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isMarked
+              ? Colors.amber.withOpacity(0.7)
+              : isSoon
+                  ? Colors.orangeAccent.withOpacity(0.6)
+                  : Colors.white10,
+          width: isMarked ? 2 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => AnimeNewsDetailsScreen(news: news)),
+          );
+          _load();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: hasImage
+                    ? Image.file(File(news.imagePath!),
+                        width: 44, height: 56, fit: BoxFit.cover)
+                    : Container(
+                        width: 44,
+                        height: 56,
+                        color: primaryColor.withOpacity(0.2),
+                        child: Icon(Icons.movie,
+                            color: primaryColor, size: 20),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text(
+                          news.displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12),
+                        ),
+                      ),
+                      if (isMarked)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Icon(
+                            isReleased
+                                ? Icons.check_circle
+                                : Icons.notifications_active,
+                            size: 13,
+                            color: isReleased
+                                ? Colors.greenAccent
+                                : Colors.amber,
+                          ),
+                        ),
+                    ]),
+                    const SizedBox(height: 2),
+                    Row(children: [
+                      Icon(Icons.calendar_today,
+                          size: 10,
+                          color: isSoon
+                              ? Colors.orangeAccent
+                              : Colors.cyan),
+                      const SizedBox(width: 3),
+                      Text(
+                        _formatDate(news.releaseDate),
+                        style: TextStyle(
+                            fontSize: 10,
+                            color: isSoon
+                                ? Colors.orangeAccent
+                                : Colors.cyan),
+                      ),
+                      const SizedBox(width: 6),
+                      if (news.format.isNotEmpty)
+                        Text(
+                          news.format,
+                          style: const TextStyle(
+                              fontSize: 9,
+                              color: Colors.white54),
+                        ),
+                    ]),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  isMarked
+                      ? Icons.notifications_active
+                      : Icons.notifications_none,
+                  color: isMarked
+                      ? (isReleased
+                          ? Colors.greenAccent
+                          : Colors.amber)
+                      : primaryColor,
+                  size: 18,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _toggleMark(news),
+              ),
+              IconButton(
+                icon: Icon(
+                  isInWatchlist
+                      ? Icons.bookmark
+                      : Icons.bookmark_border,
+                  color: isInWatchlist
+                      ? Colors.greenAccent
+                      : primaryColor,
+                  size: 18,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: isInWatchlist
+                    ? null
+                    : () => _addNewsToWatchlist(news),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // بطاقة الحالة (بدون تغيير)
   // ══════════════════════════════════════════════════════════════
   Widget _buildStatusCard(NewsProgress p, Color primaryColor) {
     if (p.running) {
@@ -832,12 +1582,12 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _statBadge(
-                    Icons.bookmark, '${_watchlist.length}', 'الكل', primaryColor),
+                _statBadge(Icons.bookmark, '${_watchlist.length}',
+                    'الكل', primaryColor),
                 _statBadge(Icons.priority_high, '$highPriority',
                     'أولوية عالية', Colors.orangeAccent),
-                _statBadge(Icons.visibility, '$totalViews', 'مشاهدات',
-                    Colors.cyan),
+                _statBadge(Icons.visibility, '$totalViews',
+                    'مشاهدات', Colors.cyan),
               ],
             ),
           ),
@@ -849,7 +1599,8 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     );
   }
 
-  Widget _statBadge(IconData icon, String value, String label, Color color) {
+  Widget _statBadge(
+      IconData icon, String value, String label, Color color) {
     return Column(
       children: [
         Icon(icon, color: color, size: 22),
@@ -898,7 +1649,8 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
             decoration: BoxDecoration(
               color: const Color(0xFF1B1F28),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: priorityColor.withOpacity(0.4)),
+              border:
+                  Border.all(color: priorityColor.withOpacity(0.4)),
             ),
             padding: const EdgeInsets.all(10),
             child: Row(
