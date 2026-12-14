@@ -2,7 +2,7 @@ class AnimeNews {
   final String id;
   final int malId;
   final String title;
-  final String? arabicTitle;          // 🆕
+  final String? arabicTitle;
   final String? imageUrl;
   final String? imagePath;
   final DateTime releaseDate;
@@ -11,7 +11,7 @@ class AnimeNews {
   final String genres;
   final String studios;
   final String synopsis;
-  final String? arabicSynopsis;       // 🆕
+  final String? arabicSynopsis;
   final double? score;
   final DateTime fetchedAt;
 
@@ -110,6 +110,9 @@ class AnimeNews {
   Duration get timeRemaining => releaseDate.difference(DateTime.now());
 
   bool get isSoon => timeRemaining.inDays >= 0 && timeRemaining.inDays <= 30;
+
+  // 🆕 نزل بالفعل (تاريخ النزول مضى)
+  bool get isReleased => timeRemaining.isNegative;
 
   String get timeRemainingText {
     final d = timeRemaining;
