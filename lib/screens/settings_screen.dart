@@ -1243,4 +1243,462 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text('تحكّم في تطبيقك وبياناتك.', style: TextStyle(color: Colors.white60)),
             const SizedBox(height: 20),
             Container(
-              padding: const EdgeInsets.all(
+              padding: const EdgeInsets.all(19),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [primaryColor, primaryColor.withOpacity(0.3), const Color(0xFF202431)],
+                  begin: Alignment.topRight, end: Alignment.bottomLeft),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [BoxShadow(color: primaryColor.withOpacity(0.3), blurRadius: 20, spreadRadius: 3)],
+              ),
+              child: const Row(children: [
+                Icon(Icons.shield_outlined, size: 46, color: Colors.white),
+                SizedBox(width: 14),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('ذاكرة الأوتاكو', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                  SizedBox(height: 5),
+                  Text('إصدار 1.0.0', style: TextStyle(color: Colors.white70))
+                ])),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            if (isDownloading) ...[
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: primaryColor.withOpacity(0.5))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.cloud_download, color: Colors.cyan, size: 24),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(progress.status, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))
+                  ]),
+                  const SizedBox(height: 10),
+                  Text(progress.currentTitle, style: const TextStyle(color: Colors.white70, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 10),
+                  ClipRRect(borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(value: progress.percentage, minHeight: 8, backgroundColor: Colors.white12,
+                      valueColor: AlwaysStoppedAnimation<Color>(primaryColor))),
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => bulkService.cancel(),
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, side: const BorderSide(color: Colors.redAccent)),
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      label: const Text('إيقاف العملية'),
+                    ),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            _buildSection(
+              id: 'customization',
+              title: 'التخصيص',
+              subtitle: 'المظهر والألوان والخطوط',
+              icon: Icons.palette_outlined,
+              color: primaryColor,
+              children: [
+                _settingsTile(icon: Icons.dark_mode_outlined, color: primaryColor, title: 'الوضع الليلي التلقائي',
+                  subtitle: autoDarkMode ? 'مُفعّل (يتغير حسب وقت اليوم)' : 'معطّل',
+                  trailing: Switch(value: autoDarkMode, activeColor: primaryColor, onChanged: _toggleAutoDark), onTap: null),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.palette_outlined, color: primaryColor, title: 'المظهر اليدوي',
+                  subtitle: darkMode ? 'الوضع الداكن' : 'الوضع الفاتح',
+                  trailing: Switch(value: darkMode, activeColor: primaryColor, onChanged: autoDarkMode ? null : _toggleTheme), onTap: null),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.color_lens_outlined, color: primaryColor, title: 'لون التطبيق',
+                  subtitle: 'تغيير اللون الأساسي',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showColorPicker),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.font_download_outlined, color: primaryColor, title: 'خط اسم الأنمي',
+                  subtitle: 'اختيار الخط المفضل',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showFontPicker),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.format_color_text, color: titleColorNotifier.value, title: 'لون اسم الأنمي',
+                  subtitle: 'تغيير لون النص',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showTitleColorPicker),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.smart_toy, color: const Color(0xFF00BCD4), title: 'إعدادات الشخصية العائمة',
+                  subtitle: 'التحكم في شكل وحركة الأوتاكو العائم',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: () => showMangaSettingsDialog(context)),
+              ],
+            ),
+
+            _buildSection(
+              id: 'continue_watching',
+              title: 'استمر في المشاهدة',
+              subtitle: 'تخصيص عرض الأنميات قيد المشاهدة',
+              icon: Icons.play_circle_outline,
+              color: Colors.tealAccent,
+              children: [
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text('نمط العرض', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold))),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  _layoutChip('list', 'قائمة', Icons.view_agenda),
+                  _layoutChip('grid2', 'شبكة 2', Icons.grid_view),
+                  _layoutChip('grid3', 'شبكة 3', Icons.apps),
+                  _layoutChip('cinematic', 'سينمائي', Icons.movie),
+                  _layoutChip('carousel', 'شريط', Icons.view_carousel),
+                  _layoutChip('compact', 'مضغوط', Icons.view_headline),
+                ]),
+                const SizedBox(height: 12),
+                ListTile(dense: true, title: const Text('عدد العناصر', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('5 أو 10 أو 15 أو الكل', style: TextStyle(fontSize: 11)),
+                  trailing: DropdownButton<int>(
+                    value: _continueLimit, dropdownColor: const Color(0xFF1B1F28),
+                    items: const [
+                      DropdownMenuItem(value: 5, child: Text('5')),
+                      DropdownMenuItem(value: 10, child: Text('10')),
+                      DropdownMenuItem(value: 15, child: Text('15')),
+                      DropdownMenuItem(value: 0, child: Text('الكل')),
+                    ],
+                    onChanged: (v) { if (v != null) { _saveContinuePref('continue_limit', v); setState(() => _continueLimit = v); } },
+                  ),
+                ),
+                ListTile(dense: true, title: const Text('الترتيب', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('حسب الأحدث أو التقدم', style: TextStyle(fontSize: 11)),
+                  trailing: DropdownButton<String>(
+                    value: _continueSort, dropdownColor: const Color(0xFF1B1F28),
+                    items: const [
+                      DropdownMenuItem(value: 'newest', child: Text('الأحدث')),
+                      DropdownMenuItem(value: 'progress', child: Text('الأكثر تقدماً')),
+                    ],
+                    onChanged: (v) { if (v != null) { _saveContinuePref('continue_sort', v); setState(() => _continueSort = v); } },
+                  ),
+                ),
+                SwitchListTile(
+                  title: const Text('المواسم فقط', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('إخفاء الأنمي الأصلي', style: TextStyle(fontSize: 11)),
+                  value: _continueSeasonOnly, activeColor: primaryColor,
+                  onChanged: (v) { _saveContinuePref('continue_season_only', v); setState(() => _continueSeasonOnly = v); },
+                ),
+                SwitchListTile(
+                  title: const Text('إخفاء المكتملة', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('لا تظهر الأنميات المكتملة', style: TextStyle(fontSize: 11)),
+                  value: _continueHideCompleted, activeColor: primaryColor,
+                  onChanged: (v) { _saveContinuePref('continue_hide_completed', v); setState(() => _continueHideCompleted = v); },
+                ),
+                const SizedBox(height: 8),
+                _settingsTile(icon: Icons.checklist, color: Colors.tealAccent, title: 'تخصيص الأنميات الظاهرة',
+                  subtitle: _continueSelectedIds.isEmpty ? 'تلقائي (كل الأنميات قيد المشاهدة)' : '${_continueSelectedIds.length} أنمي محدد يدوياً',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _openAnimeSelector),
+              ],
+            ),
+
+            _buildSection(
+              id: 'library_settings',
+              title: 'إعدادات المكتبة',
+              subtitle: 'عرض سينمائي، تحديد المكتملة، ضغط الفيديو',
+              icon: Icons.movie_creation_outlined,
+              color: Colors.deepPurpleAccent,
+              children: [
+                SwitchListTile(
+                  title: const Text('تفعيل العرض السينمائي', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('يظهر نمط السينما في المكتبة', style: TextStyle(fontSize: 11)),
+                  value: _cinematicEnabled, activeColor: primaryColor,
+                  onChanged: (v) { setState(() => _cinematicEnabled = v); _saveContinuePref('anime_cinematic_enabled', v); },
+                ),
+                const SizedBox(height: 4),
+                _settingsTile(icon: Icons.done_all, color: Colors.greenAccent, title: 'تحديد أنميات كمكتملة',
+                  subtitle: 'تحديد مجموعة دفعة واحدة',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _markAnimesAsCompleted),
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  title: const Text('ضغط تلقائي للفيديوهات', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('ضغط الفيديوهات تلقائياً عند الحفظ', style: TextStyle(fontSize: 11)),
+                  value: _autoCompressVideos, activeColor: primaryColor,
+                  onChanged: (v) { setState(() => _autoCompressVideos = v); _saveContinuePref('auto_compress_videos', v); },
+                ),
+                const SizedBox(height: 4),
+                _settingsTile(icon: Icons.compress, color: const Color(0xFF9C27B0), title: 'ضغط الفيديوهات يدوياً',
+                  subtitle: 'ضغط جميع الفيديوهات الآن',
+                  trailing: isCompressing
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: (isCompressing || isDownloading) ? null : _compressAllVideos),
+              ],
+            ),
+
+            _buildSection(
+              id: 'downloads',
+              title: 'التحميل والتحديث',
+              subtitle: 'جلب البيانات والصور من الإنترنت',
+              icon: Icons.cloud_download_outlined,
+              color: const Color(0xFF3A91B5),
+              children: [
+                _settingsTile(icon: Icons.sync, color: const Color(0xFFFF9F43), title: 'التحديث التلقائي عند فتح التطبيق',
+                  subtitle: autoFetchEnabled ? 'مُفعّل' : 'معطّل (التطبيق لا يعمل إلا بأمرك)',
+                  trailing: Switch(value: autoFetchEnabled, activeColor: primaryColor, onChanged: _toggleAutoFetch), onTap: null),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.cloud_download_outlined, color: const Color(0xFF3A91B5), title: 'تحميل شامل',
+                  subtitle: 'بيانات + صور + مواسم + شخصيات',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startBulkDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.groups_outlined, color: Colors.purpleAccent, title: 'تحميل المواسم والشخصيات فقط',
+                  subtitle: 'يجلب المواسم والأفلام دون تعديل بيانات الأنمي',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startSeasonsAndCharactersDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.movie_filter_outlined, color: const Color(0xFFE67E22), title: 'جلب المواسم والأفلام فقط',
+                  subtitle: 'بدون شخصيات',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startSeasonsOnlyDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.people_alt_outlined, color: Colors.purpleAccent, title: 'جلب شخصيات الأنمي فقط',
+                  subtitle: 'بدون مواسم',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startCharactersOnlyDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.image_outlined, color: const Color(0xFF9B59B6), title: 'تحميل الصور المفقودة فقط',
+                  subtitle: 'يحمل الصور غير المحفوظة',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startImagesDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.auto_fix_high, color: const Color(0xFF00BFA5), title: 'تنشيط صور الشخصيات والمواسم',
+                  subtitle: 'يجلب كل صورة مفقودة لكل الأنميات والمواسم',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startMissingImagesDownload),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.collections, color: const Color(0xFF00ACC1), title: 'جلب صور الأنمي (ملصقات)',
+                  subtitle: 'صور ترويجية لكل أنمي',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _startScenesDownload),
+              ],
+            ),
+
+            _buildSection(
+              id: 'news',
+              title: 'أخبار الأنمي',
+              subtitle: 'الأنميات القادمة بمواعيد مؤكدة',
+              icon: Icons.newspaper,
+              color: Colors.cyan,
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.source, color: Colors.cyan, size: 20),
+                  title: const Text('مصدر الأخبار', style: TextStyle(fontSize: 13)),
+                  subtitle: Text(_newsSource == 'anilist' ? 'AniList (موصى به - مواعيد دقيقة)' : 'Kitsu (احتياطي)',
+                    style: const TextStyle(fontSize: 11)),
+                  trailing: DropdownButton<String>(
+                    value: _newsSource, dropdownColor: const Color(0xFF1B1F28), underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(value: 'anilist', child: Text('AniList', style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(value: 'kitsu', child: Text('Kitsu', style: TextStyle(fontSize: 12))),
+                    ],
+                    onChanged: (v) async {
+                      if (v != null) {
+                        await AnimeNewsService().setSource(v);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString('anime_news_source', v);
+                        setState(() => _newsSource = v);
+                        AppEvents.fire('settings_changed');
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [
+                    Expanded(child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.cyan, side: const BorderSide(color: Colors.cyan),
+                        padding: const EdgeInsets.symmetric(vertical: 10)),
+                      icon: const Icon(Icons.check_circle_outline, size: 16),
+                      label: const Text('اختبار AniList', style: TextStyle(fontSize: 11)),
+                      onPressed: () => _testNewsSource('anilist'),
+                    )),
+                    const SizedBox(width: 8),
+                    Expanded(child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.purpleAccent, side: const BorderSide(color: Colors.purpleAccent),
+                        padding: const EdgeInsets.symmetric(vertical: 10)),
+                      icon: const Icon(Icons.check_circle_outline, size: 16),
+                      label: const Text('اختبار Kitsu', style: TextStyle(fontSize: 11)),
+                      onPressed: () => _testNewsSource('kitsu'),
+                    )),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                _settingsTile(icon: Icons.download, color: Colors.cyan, title: 'جلب أخبار الأنمي القادمة',
+                  subtitle: 'فقط الأنميات التي لها موعد رسمي مستقبلي',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: isDownloading ? null : _fetchAnimeNews),
+                const SizedBox(height: 10),
+                _settingsTile(
+                  icon: Icons.open_in_new, color: Colors.tealAccent, title: 'عرض صفحة الأخبار',
+                  subtitle: _markedCount > 0 ? '$_markedCount عمل مؤشَّر عليه 🔔' : 'استعرض الأنميات القادمة المحفوظة',
+                  trailing: _markedCount > 0
+                      ? Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.notifications_active, size: 12, color: Colors.amber),
+                              const SizedBox(width: 3),
+                              Text('$_markedCount', style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
+                            ]),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_left, color: Colors.white38),
+                        ])
+                      : const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AnimeNewsScreen()));
+                    _loadPreferences();
+                  },
+                ),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.delete_sweep, color: Colors.redAccent, title: 'مسح الأخبار المحفوظة',
+                  subtitle: 'حذف كل الأنميات القادمة والصور',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAnimeNews),
+              ],
+            ),
+
+            _buildSection(
+              id: 'anime_tools',
+              title: 'أدوات الأنمي',
+              subtitle: 'جدول العرض والبحث حسب التصنيفات',
+              icon: Icons.auto_awesome,
+              color: Colors.deepPurpleAccent,
+              children: [
+                _settingsTile(icon: Icons.calendar_month, color: Colors.tealAccent, title: 'جدول الحلقات الأسبوعي',
+                  subtitle: 'مواعيد عرض الحلقات هذا الأسبوع',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const WeeklyScheduleScreen())); }),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.tune, color: Colors.purpleAccent, title: 'محرك البحث المتقدم',
+                  subtitle: 'ابحث عن أنميات حسب التصنيفات والمواسم',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const AdvancedSearchScreen())); }),
+              ],
+            ),
+
+            _buildSection(
+              id: 'maintenance',
+              title: 'أدوات الصيانة والفرز',
+              subtitle: 'فحص، فرز، وتنظيف',
+              icon: Icons.build_circle_outlined,
+              color: const Color(0xFFF39C12),
+              children: [
+                _settingsTile(icon: Icons.movie_filter, color: const Color(0xFFF39C12), title: 'فرز الأفلام تلقائياً',
+                  subtitle: 'يفحص كل الأنمي ويصنف الأفلام المستقلة في تبويب "أفلام"',
+                  trailing: isClassifying
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: (isClassifying || isDownloading) ? null : _autoClassifyMovies),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.health_and_safety_outlined, color: Colors.tealAccent, title: 'فحص صحة البيانات',
+                  subtitle: 'تقرير شامل مع رسوم بيانية وإصلاح تلقائي',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const DataHealthScreen())); }),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.delete_sweep_outlined, color: const Color(0xFFFF5A65), title: 'مسح جميع التصنيفات',
+                  subtitle: 'حذف التصنيفات من جميع الأنميات',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAllGenres),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.delete_outline, color: const Color(0xFFFFB74D), title: 'سلة المهملات',
+                  subtitle: 'استعادة الأنميات المحذوفة',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const TrashScreen())); }),
+              ],
+            ),
+
+            _buildSection(
+              id: 'backup',
+              title: 'النسخ الاحتياطي والتصدير',
+              subtitle: 'حماية بياناتك واسترجاعها',
+              icon: Icons.backup_outlined,
+              color: const Color(0xFF35B77A),
+              children: [
+                _settingsTile(icon: Icons.backup_outlined, color: const Color(0xFF35B77A), title: 'إنشاء نسخة احتياطية شاملة',
+                  subtitle: 'كل شيء (بيانات + صور + شخصيات + مشاهد + فيديوهات + أخبار + تأشيرات)',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () => runBackupAction(restore: false)),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.settings_backup_restore, color: const Color(0xFFFFC857), title: 'استعادة النسخة الشاملة',
+                  subtitle: 'استرجاع كل شيء',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () => runBackupAction(restore: true)),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.backup_outlined, color: const Color(0xFF2196F3), title: 'نسخة خفيفة',
+                  subtitle: 'بيانات + شخصيات + أغلفة (بدون فيديوهات)',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () => _runLiteBackup(restore: false)),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.restore, color: const Color(0xFF03A9F4), title: 'استعادة النسخة الخفيفة',
+                  subtitle: 'استرجاع البيانات والأغلفة والشخصيات فقط',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: () => _runLiteBackup(restore: true)),
+                const SizedBox(height: 10),
+                _settingsTile(icon: Icons.ios_share, color: const Color(0xFF00BCD4), title: 'تصدير المكتبة',
+                  subtitle: 'PDF احترافي أو CSV (Excel) أو Markdown',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                  onTap: _showExportDialog),
+              ],
+            ),
+
+            _buildSection(
+              id: 'about',
+              title: 'حول التطبيق',
+              subtitle: 'معلومات وترخيص',
+              icon: Icons.info_outline,
+              color: const Color(0xFFFFC857),
+              children: [
+                _settingsTile(icon: Icons.info_outline, color: const Color(0xFFFFC857), title: 'عن ذاكرة الأوتاكو',
+                  subtitle: 'معلومات عن التطبيق',
+                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: showAbout),
+              ],
+            ),
+
+            const SizedBox(height: 20),
+            const Center(child: Text('صُنع للأوتاكو، ليحفظ كل ذكرى.',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12))),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _layoutChip(String value, String label, IconData icon) {
+    final isSelected = _continueLayout == value;
+    return ChoiceChip(
+      avatar: Icon(icon, size: 16, color: isSelected ? Colors.white : Colors.white54),
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      selected: isSelected, selectedColor: primaryColorNotifier.value,
+      backgroundColor: const Color(0xFF111318),
+      labelStyle: TextStyle(color: isSelected ? Colors.white : Colors.white70, fontSize: 11),
+      side: BorderSide(color: isSelected ? primaryColorNotifier.value : Colors.white24),
+      onSelected: (_) { _saveContinuePref('continue_layout', value); setState(() => _continueLayout = value); },
+    );
+  }
+
+  Widget _settingsTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+    required VoidCallback? onTap,
+  }) {
+    return Container(
+      decoration: BoxDecoration(color: const Color(0xFF111318), borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.3), width: 1)),
+      child: ListTile(
+        onTap: onTap,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        leading: Container(width: 40, height: 40,
+          decoration: BoxDecoration(color: color.withOpacity(0.14), borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, color: color, size: 20)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        subtitle: Padding(padding: const EdgeInsets.only(top: 3),
+          child: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 10))),
+        trailing: trailing,
+      ),
+    );
+  }
+}
