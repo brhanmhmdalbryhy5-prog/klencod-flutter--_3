@@ -2,7 +2,11 @@ class AnimeTrailer {
   final String id;
   final String site;
   final String thumbnail;
-  const AnimeTrailer({required this.id, required this.site, required this.thumbnail});
+  const AnimeTrailer({
+    required this.id,
+    required this.site,
+    required this.thumbnail,
+  });
   String get youtubeUrl => site == 'youtube'
       ? 'https://www.youtube.com/watch?v=$id'
       : 'https://www.dailymotion.com/video/$id';
@@ -17,7 +21,74 @@ class RecommendationItem {
   final int? episodes;
   final double? score;
   final String? genres;
-  const RecommendationItem({required this.malId, required this.title, this.imageUrl, this.bannerUrl, this.format, this.episodes, this.score, this.genres});
+
+  // 🆕 حقول جديدة
+  final String mediaType; // 'ANIME' أو 'MANGA'
+  final String? summary;
+  final int? chapters;
+  final int? volumes;
+  final String? status;
+  final int? seasonYear;
+  final String? studios;
+
+  const RecommendationItem({
+    required this.malId,
+    required this.title,
+    this.imageUrl,
+    this.bannerUrl,
+    this.format,
+    this.episodes,
+    this.score,
+    this.genres,
+    this.mediaType = 'ANIME',
+    this.summary,
+    this.chapters,
+    this.volumes,
+    this.status,
+    this.seasonYear,
+    this.studios,
+  });
+
+  bool get isManga => mediaType == 'MANGA';
+  bool get isAnime => mediaType == 'ANIME';
+
+  // 🆕 للتحويل إلى Map (للحفظ المحلي)
+  Map<String, dynamic> toMap() => {
+        'malId': malId,
+        'title': title,
+        'imageUrl': imageUrl,
+        'bannerUrl': bannerUrl,
+        'format': format,
+        'episodes': episodes,
+        'score': score,
+        'genres': genres,
+        'mediaType': mediaType,
+        'summary': summary,
+        'chapters': chapters,
+        'volumes': volumes,
+        'status': status,
+        'seasonYear': seasonYear,
+        'studios': studios,
+      };
+
+  factory RecommendationItem.fromMap(Map<String, dynamic> map) =>
+      RecommendationItem(
+        malId: (map['malId'] as num?)?.toInt() ?? 0,
+        title: map['title']?.toString() ?? '',
+        imageUrl: map['imageUrl']?.toString(),
+        bannerUrl: map['bannerUrl']?.toString(),
+        format: map['format']?.toString(),
+        episodes: (map['episodes'] as num?)?.toInt(),
+        score: (map['score'] as num?)?.toDouble(),
+        genres: map['genres']?.toString(),
+        mediaType: map['mediaType']?.toString() ?? 'ANIME',
+        summary: map['summary']?.toString(),
+        chapters: (map['chapters'] as num?)?.toInt(),
+        volumes: (map['volumes'] as num?)?.toInt(),
+        status: map['status']?.toString(),
+        seasonYear: (map['seasonYear'] as num?)?.toInt(),
+        studios: map['studios']?.toString(),
+      );
 }
 
 class CharacterDetail {
@@ -33,7 +104,20 @@ class CharacterDetail {
   final int favourites;
   final String role;
   final List<Map<String, String>> voiceActors;
-  const CharacterDetail({required this.id, required this.name, this.nativeName, this.imageUrl, this.description, this.gender, this.age, this.bloodType, this.dateOfBirth, this.favourites = 0, this.role = 'SUPPORTING', this.voiceActors = const []});
+  const CharacterDetail({
+    required this.id,
+    required this.name,
+    this.nativeName,
+    this.imageUrl,
+    this.description,
+    this.gender,
+    this.age,
+    this.bloodType,
+    this.dateOfBirth,
+    this.favourites = 0,
+    this.role = 'SUPPORTING',
+    this.voiceActors = const [],
+  });
 }
 
 class AiringItem {
@@ -42,14 +126,31 @@ class AiringItem {
   final String? imageUrl;
   final int episode;
   final DateTime airingAt;
-  const AiringItem({required this.mediaId, required this.title, this.imageUrl, required this.episode, required this.airingAt});
+  const AiringItem({
+    required this.mediaId,
+    required this.title,
+    this.imageUrl,
+    required this.episode,
+    required this.airingAt,
+  });
   Duration get timeUntil => airingAt.difference(DateTime.now());
   bool get isToday {
     final now = DateTime.now();
-    return airingAt.year == now.year && airingAt.month == now.month && airingAt.day == now.day;
+    return airingAt.year == now.year &&
+        airingAt.month == now.month &&
+        airingAt.day == now.day;
   }
+
   String get dayLabel {
-    final days = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+    final days = [
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد'
+    ];
     return days[airingAt.weekday - 1];
   }
 }
@@ -63,6 +164,10 @@ class SearchFilters {
   final int? minEpisodes;
   final double? minScore;
   final String? sortBy;
+
+  // 🆕 نوع البحث (أنمي/مانغا)
+  final String mediaType; // 'ANIME' أو 'MANGA'
+
   const SearchFilters({
     this.genres = const {},
     this.season,
@@ -72,6 +177,38 @@ class SearchFilters {
     this.minEpisodes,
     this.minScore,
     this.sortBy = 'POPULARITY_DESC',
+    this.mediaType = 'ANIME',
   });
-  bool get isEmpty => genres.isEmpty && season == null && seasonYear == null && format == null && status == null && minEpisodes == null && minScore == null;
+
+  bool get isEmpty =>
+      genres.isEmpty &&
+      season == null &&
+      seasonYear == null &&
+      format == null &&
+      status == null &&
+      minEpisodes == null &&
+      minScore == null;
+
+  SearchFilters copyWith({
+    Set<String>? genres,
+    String? season,
+    int? seasonYear,
+    String? format,
+    String? status,
+    int? minEpisodes,
+    double? minScore,
+    String? sortBy,
+    String? mediaType,
+  }) =>
+      SearchFilters(
+        genres: genres ?? this.genres,
+        season: season ?? this.season,
+        seasonYear: seasonYear ?? this.seasonYear,
+        format: format ?? this.format,
+        status: status ?? this.status,
+        minEpisodes: minEpisodes ?? this.minEpisodes,
+        minScore: minScore ?? this.minScore,
+        sortBy: sortBy ?? this.sortBy,
+        mediaType: mediaType ?? this.mediaType,
+      );
 }
