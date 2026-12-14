@@ -52,6 +52,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   bool _loading = true;
   bool _busy = false;
   bool _fetchingScenes = false;
+  bool _refreshingRecs = false;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -66,12 +67,24 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   List<RecommendationItem> _recommendations = [];
   bool _loadingRecs = true;
 
-  // 🆕 فيديوهات متعددة
+  // فيديوهات متعددة
   final Map<String, VideoPlayerController> _videoControllers = {};
   final Map<String, ChewieController> _chewieControllers = {};
 
   String get preferenceKey =>
       'anime_character_image${currentAnime.id}';
+
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 مساعدات مصطلحات (أنمي ↔ مانغا)
+  // ══════════════════════════════════════════════════════════════
+  String get _episodeWord =>
+      currentAnime.isManga ? 'فصل' : 'حلقة';
+
+  String get _episodeWordPlural =>
+      currentAnime.isManga ? 'فصول' : 'حلقات';
+
+  String get _watchedVerb =>
+      currentAnime.isManga ? 'قرأت' : 'شاهدت';
 
   @override
   void initState() {
@@ -150,7 +163,23 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     _loadRecommendations();
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 تحميل التوصيات — الكاش أولاً ثم API
+  // ══════════════════════════════════════════════════════════════
   Future<void> _loadRecommendations() async {
+    // أولاً: من الكاش المحلي
+    if (currentAnime.hasCachedRecommendations) {
+      if (!mounted) return;
+      setState(() {
+        _recommendations = currentAnime.cachedRecommendations
+            .map((e) => RecommendationItem.fromMap(e))
+            .toList();
+        _loadingRecs = false;
+      });
+      return;
+    }
+
+    // ثانياً: من API (إذا إنترنت)
     try {
       final recs =
           await AnimeExtraService().fetchRecommendations(currentAnime);
@@ -161,9 +190,79 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
         _recommendations = recs;
         _loadingRecs = false;
       });
+
+      if (recs.isNotEmpty) {
+        await _saveRecommendationsLocally(recs);
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _loadingRecs = false);
+      }
+    }
+  }
+
+  Future<void> _saveRecommendationsLocally(
+      List<RecommendationItem> recs) async {
+    final allAnimes = await storage.loadAnimes();
+    final idx =
+        allAnimes.indexWhere((a) => a.id == currentAnime.id);
+    if (idx == -1) return;
+
+    allAnimes[idx].cachedRecommendations =
+        recs.map((r) => r.toMap()).toList();
+    allAnimes[idx].recommendationsUpdatedAt =
+        DateTime.now().millisecondsSinceEpoch;
+
+    currentAnime.cachedRecommendations =
+        allAnimes[idx].cachedRecommendations;
+    currentAnime.recommendationsUpdatedAt =
+        allAnimes[idx].recommendationsUpdatedAt;
+
+    await storage.saveAnimes(allAnimes);
+  }
+
+  // 🆕 تحديث يدوي للتوصيات (يتجاهل الكاش)
+  Future<void> _refreshRecommendations() async {
+    if (_refreshingRecs) return;
+    HapticFeedback.lightImpact();
+
+    setState(() => _refreshingRecs = true);
+
+    try {
+      final recs =
+          await AnimeExtraService().fetchRecommendations(currentAnime);
+
+      if (!mounted) return;
+
+      if (recs.isNotEmpty) {
+        await _saveRecommendationsLocally(recs);
+        setState(() {
+          _recommendations = recs;
+          _loadingRecs = false;
+          _refreshingRecs = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ تم تحديث التوصيات'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        setState(() => _refreshingRecs = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لم يتم العثور على توصيات جديدة'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _refreshingRecs = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('فشل التحديث. تحقق من الإنترنت.'),
+          ),
+        );
       }
     }
   }
@@ -364,7 +463,43 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     AppEvents.fire('anime_edited');
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 تبديل الإضافة إلى "استمر في المشاهدة"
+  // ══════════════════════════════════════════════════════════════
+  Future<void> _toggleContinueWatching() async {
+    HapticFeedback.lightImpact();
+    final newValue = !currentAnime.manuallyInContinueWatching;
+
+    setState(() {
+      currentAnime.manuallyInContinueWatching = newValue;
+    });
+
+    final allAnimes = await storage.loadAnimes();
+    final idx =
+        allAnimes.indexWhere((a) => a.id == currentAnime.id);
+    if (idx != -1) {
+      allAnimes[idx].manuallyInContinueWatching = newValue;
+      await storage.saveAnimes(allAnimes);
+    }
+
+    AppEvents.fire('anime_edited');
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(newValue
+            ? '✅ أضيف إلى "استمر في المشاهدة"'
+            : 'تمت الإزالة من "استمر في المشاهدة"'),
+        backgroundColor:
+            newValue ? Colors.green : Colors.orange,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
   // 🆕 تحديد سريع للنوع (أنمي / مانغا)
+  // ══════════════════════════════════════════════════════════════
   Future<void> _showMediaTypeSelector() async {
     HapticFeedback.lightImpact();
 
@@ -446,7 +581,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // 🆕 عنصر خيار داخل نافذة النوع
   Widget _mediaTypeOption(
     BuildContext ctx, {
     required String value,
@@ -735,12 +869,13 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final isManga = selectedMediaType == 'manga';
             return AlertDialog(
               backgroundColor: panel,
               title: Text(
                 currentAnime.parentId != null
                     ? 'تعديل الموسم/الفيلم'
-                    : 'تعديل الأنمي',
+                    : 'تعديل ${isManga ? "المانغا" : "الأنمي"}',
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -879,8 +1014,10 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                           child: TextField(
                             controller: episodesController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'إجمالي الحلقات',
+                            decoration: InputDecoration(
+                              labelText: isManga
+                                  ? 'إجمالي الفصول'
+                                  : 'إجمالي الحلقات',
                             ),
                           ),
                         ),
@@ -889,8 +1026,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                           child: TextField(
                             controller: watchedController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'شاهدت',
+                            decoration: InputDecoration(
+                              labelText: isManga ? 'قرأت' : 'شاهدت',
                             ),
                           ),
                         ),
@@ -1168,7 +1305,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: 'أنمي: ${currentAnime.title}',
+        text: '${currentAnime.isManga ? "مانغا" : "أنمي"}: ${currentAnime.title}',
       );
     } catch (_) {
       if (mounted) {
@@ -1227,6 +1364,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
         .toList();
 
     final primaryColor = primaryColorNotifier.value;
+    final isManga = currentAnime.isManga;
+    final mediaColor = isManga ? Colors.orange : Colors.cyan;
 
     return RepaintBoundary(
       key: _cardKey,
@@ -1288,15 +1427,51 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                                 height: 220,
                                 width: 150,
                                 color: Colors.black26,
-                                child: const Icon(
-                                  Icons.movie,
+                                child: Icon(
+                                  isManga
+                                      ? Icons.menu_book
+                                      : Icons.movie,
                                   size: 60,
                                   color: Colors.white24,
                                 ),
                               ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    // 🆕 شارة النوع
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: mediaColor.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: mediaColor.withOpacity(0.5),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isManga ? Icons.menu_book : Icons.movie,
+                            size: 12,
+                            color: mediaColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isManga ? 'مانغا' : 'أنمي',
+                            style: TextStyle(
+                              color: mediaColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       currentAnime.title,
                       textAlign: TextAlign.center,
@@ -1379,9 +1554,11 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                             ),
                           if (currentAnime.episodes > 0)
                             _cardStat(
-                              Icons.play_circle_outline,
+                              isManga
+                                  ? Icons.menu_book
+                                  : Icons.play_circle_outline,
                               '${currentAnime.episodes}',
-                              'حلقة',
+                              _episodeWord,
                               primaryColor,
                             ),
                         ],
@@ -1521,14 +1698,21 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   Future<void> _shareCardImage() => shareCardImage();
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 زيادة حلقة/فصل — مع مصطلحات مانغا
+  // ══════════════════════════════════════════════════════════════
   Future<void> _incrementWatchedEpisode() async {
     HapticFeedback.lightImpact();
 
     if (currentAnime.episodes > 0 &&
         currentAnime.watchedEpisodes >= currentAnime.episodes) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('لقد أكملت جميع الحلقات!'),
+        SnackBar(
+          content: Text(
+            currentAnime.isManga
+                ? 'لقد أكملت جميع الفصول!'
+                : 'لقد أكملت جميع الحلقات!',
+          ),
         ),
       );
       return;
@@ -1893,10 +2077,13 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  Widget _buildRecommendationsSection(
-    Color primaryColor,
-  ) {
-    if (!_loadingRecs && _recommendations.isEmpty) {
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 قسم التوصيات — مع زر تحديث
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildRecommendationsSection(Color primaryColor) {
+    if (!_loadingRecs &&
+        _recommendations.isEmpty &&
+        !currentAnime.hasCachedRecommendations) {
       return const SizedBox.shrink();
     }
 
@@ -1928,6 +2115,24 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                   fontSize: 16,
                 ),
               ),
+              const Spacer(),
+              // 🆕 زر التحديث
+              if (_refreshingRecs)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                IconButton(
+                  tooltip: 'تحديث التوصيات',
+                  icon: const Icon(
+                    Icons.refresh,
+                    color: Colors.cyan,
+                    size: 20,
+                  ),
+                  onPressed: _refreshRecommendations,
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1936,6 +2141,19 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
               child: Padding(
                 padding: EdgeInsets.all(16),
                 child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_recommendations.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: Text(
+                  'لا توجد توصيات محفوظة. اضغط زر التحديث.',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 12,
+                  ),
+                ),
               ),
             )
           else
@@ -1969,7 +2187,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                                   height: 140,
                                   color: Colors.black26,
                                   child: Icon(
-                                    Icons.movie,
+                                    r.isManga
+                                        ? Icons.menu_book
+                                        : Icons.movie,
                                     color: primaryColor,
                                     size: 30,
                                   ),
@@ -2140,9 +2360,11 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Text(
-                'مشاهد من الأنمي',
-                style: TextStyle(
+              Text(
+                currentAnime.isManga
+                    ? 'صور من المانغا'
+                    : 'مشاهد من الأنمي',
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
@@ -2169,9 +2391,11 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
           ),
           const SizedBox(height: 10),
           if (scenes.isEmpty && !_fetchingScenes)
-            const Text(
-              'لا توجد مشاهد.',
-              style: TextStyle(
+            Text(
+              currentAnime.isManga
+                  ? 'لا توجد صور.'
+                  : 'لا توجد مشاهد.',
+              style: const TextStyle(
                 color: Colors.white54,
                 fontSize: 12,
               ),
@@ -2512,6 +2736,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   Widget _buildVideosSection() {
     final videos = currentAnime.videoPaths;
+    final isManga = currentAnime.isManga;
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -2531,8 +2756,12 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
               Expanded(
                 child: Text(
                   videos.isEmpty
-                      ? 'تذكارات فيديو'
-                      : 'تذكارات فيديو (${videos.length})',
+                      ? (isManga
+                          ? 'فيديوهات المانغا'
+                          : 'تذكارات فيديو')
+                      : (isManga
+                          ? 'فيديوهات (${videos.length})'
+                          : 'تذكارات فيديو (${videos.length})'),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -2550,12 +2779,12 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             ],
           ),
           if (videos.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: Text(
                   'لا يوجد فيديو مضاف. اضغط على الأيقونة لإضافة فيديو من المعرض.',
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white54,
                     fontSize: 12,
                   ),
@@ -2644,7 +2873,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
+  // ══════════════════════════════════════════════════════════════
   // 🆕 بطاقة الموسم في وضع الشبكة
+  // ══════════════════════════════════════════════════════════════
   Widget _buildSubAnimeGridItem(Anime sub, Color primaryColor) {
     final hasLocalImage = sub.imagePath != null &&
         sub.imagePath!.isNotEmpty &&
@@ -2653,7 +2884,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
     List<String> subtitleParts = [];
     if (isOriginal) {
-      subtitleParts.add('الأنمي الأصلي');
+      subtitleParts.add('العمل الأصلي');
     } else if (sub.partName != null) {
       subtitleParts.add(sub.partName!);
     }
@@ -2661,7 +2892,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       subtitleParts.add('${sub.releaseYear}');
     }
     if (sub.episodes > 0) {
-      subtitleParts.add('${sub.episodes} حلقة');
+      final word = sub.isManga ? 'فصل' : 'حلقة';
+      subtitleParts.add('${sub.episodes} $word');
     }
 
     return Container(
@@ -2789,7 +3021,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   @override
   Widget build(BuildContext context) {
     final title = currentAnime.title.trim().isEmpty
-        ? 'أنمي بدون اسم'
+        ? 'عمل بدون اسم'
         : currentAnime.title;
 
     final genres = currentAnime.genre
@@ -2816,10 +3048,13 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
         ? 'المواسم والأفلام المرتبطة'
         : 'الأجزاء الأخرى من السلسلة';
 
-    final isManga = currentAnime.mediaType == 'manga';
+    final isManga = currentAnime.isManga;
     final mediaColor = isManga ? Colors.orange : Colors.cyan;
     final mediaLabel = isManga ? 'مانغا' : 'أنمي';
     final mediaIcon = isManga ? Icons.menu_book : Icons.movie;
+
+    final showContinueButton = !currentAnime.isCompleted ||
+        currentAnime.manuallyInContinueWatching;
 
     return Scaffold(
       backgroundColor: background,
@@ -2827,7 +3062,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
         backgroundColor: background,
         title: Text(
           isOriginalAnime
-              ? 'تفاصيل الأنمي'
+              ? (isManga ? 'تفاصيل المانغا' : 'تفاصيل الأنمي')
               : 'تفاصيل الموسم/الفيلم',
         ),
         centerTitle: true,
@@ -2840,14 +3075,15 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             ),
             onPressed: _showMalStats,
           ),
-          IconButton(
-            tooltip: 'الإعلان الرسمي',
-            icon: const Icon(
-              Icons.play_circle_outline,
-              color: Colors.redAccent,
+          if (!isManga)
+            IconButton(
+              tooltip: 'الإعلان الرسمي',
+              icon: const Icon(
+                Icons.play_circle_outline,
+                color: Colors.redAccent,
+              ),
+              onPressed: _openTrailer,
             ),
-            onPressed: _openTrailer,
-          ),
           IconButton(
             tooltip: isManga ? 'تحويل إلى أنمي' : 'تحويل إلى مانغا',
             icon: Icon(
@@ -2929,7 +3165,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     ),
                     label: Text(currentAnime.status),
                   ),
-                // 🆕 Chip النوع
                 InkWell(
                   onTap: _showMediaTypeSelector,
                   borderRadius: BorderRadius.circular(20),
@@ -3017,8 +3252,49 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
               ],
             ),
 
+            // 🆕 زر "استمر في المشاهدة"
+            if (showContinueButton)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _toggleContinueWatching,
+                    icon: Icon(
+                      currentAnime.manuallyInContinueWatching
+                          ? Icons.play_circle_filled
+                          : Icons.play_circle_outline,
+                      size: 18,
+                    ),
+                    label: Text(
+                      currentAnime.manuallyInContinueWatching
+                          ? 'إزالة من "استمر في المشاهدة"'
+                          : 'أضف إلى "استمر في المشاهدة"',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor:
+                          currentAnime.manuallyInContinueWatching
+                              ? Colors.orangeAccent
+                              : Colors.cyan,
+                      side: BorderSide(
+                        color:
+                            currentAnime.manuallyInContinueWatching
+                                ? Colors.orangeAccent
+                                : Colors.cyan,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
             if (subAnimes.isNotEmpty || isOriginalAnime) ...[
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
               Row(
                 mainAxisAlignment:
                     MainAxisAlignment.spaceBetween,
@@ -3069,7 +3345,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                   ),
                 )
               else if (_isSeasonGridView)
-                // 🆕 عرض الشبكة
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -3089,7 +3364,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                   },
                 )
               else
-                // عرض القائمة (الافتراضي)
                 ...subAnimes.map((sub) {
                   final hasLocalImage =
                       sub.imagePath != null &&
@@ -3101,7 +3375,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                   List<String> subtitleParts = [];
 
                   if (isOriginal) {
-                    subtitleParts.add('الأنمي الأصلي');
+                    subtitleParts.add('العمل الأصلي');
                   } else if (sub.partName != null) {
                     subtitleParts.add(sub.partName!);
                   }
@@ -3111,9 +3385,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                   }
 
                   if (sub.episodes > 0) {
-                    subtitleParts.add(
-                      '${sub.episodes} حلقة',
-                    );
+                    final word = sub.isManga ? 'فصل' : 'حلقة';
+                    subtitleParts.add('${sub.episodes} $word');
                   }
 
                   return Container(
@@ -3206,6 +3479,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
             const SizedBox(height: 22),
 
+            // ═══════════════════════════════════════════════════════
+            // 🆕 قسم التقدم — بمصطلحات المانغا
+            // ═══════════════════════════════════════════════════════
             if (currentAnime.episodes > 0)
               Container(
                 padding: const EdgeInsets.all(15),
@@ -3223,15 +3499,17 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                       mainAxisAlignment:
                           MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'تقدم المشاهدة',
-                          style: TextStyle(
+                        Text(
+                          isManga
+                              ? 'تقدم القراءة'
+                              : 'تقدم المشاهدة',
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
                         ),
                         Text(
-                          '${currentAnime.watchedEpisodes} / ${currentAnime.episodes}',
+                          '${currentAnime.watchedEpisodes} / ${currentAnime.episodes} $_episodeWord',
                           style: TextStyle(
                             color: primaryColor,
                             fontWeight: FontWeight.bold,
@@ -3268,8 +3546,10 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                           ),
                         ),
                         icon: const Icon(Icons.add),
-                        label: const Text(
-                          'شاهدت حلقة جديدة (+1)',
+                        label: Text(
+                          isManga
+                              ? 'قرأت $_episodeWord جديداً (+1)'
+                              : 'شاهدت $_episodeWord جديدة (+1)',
                         ),
                       ),
                     ),
@@ -3280,7 +3560,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             _buildCharacters(),
             _buildScenes(),
             _buildRecommendationsSection(primaryColor),
-
             _buildVideosSection(),
 
             _section(
@@ -3290,7 +3569,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             ),
 
             _section(
-              'ذكرياتك مع الأنمي',
+              'ذكرياتك',
               currentAnime.memory,
               Icons.auto_awesome_outlined,
             ),
