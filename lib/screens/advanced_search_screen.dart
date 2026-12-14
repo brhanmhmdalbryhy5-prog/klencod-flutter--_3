@@ -1,4 +1,3 @@
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -7,17 +6,23 @@ import '../models/anime_extra.dart';
 import '../models/watchlist_item.dart';
 import '../services/anime_extra_service.dart';
 import '../services/watchlist_service.dart';
+import 'media_preview_screen.dart'; // 🆕
 
 class AdvancedSearchScreen extends StatefulWidget {
   const AdvancedSearchScreen({super.key});
 
   @override
-  State<AdvancedSearchScreen> createState() => _AdvancedSearchScreenState();
+  State<AdvancedSearchScreen> createState() =>
+      _AdvancedSearchScreenState();
 }
 
-class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
+class _AdvancedSearchScreenState
+    extends State<AdvancedSearchScreen> {
   final _service = AnimeExtraService();
   final Set<String> _genres = {};
+
+  // 🆕 نوع البحث
+  String _mediaType = 'ANIME'; // 'ANIME' أو 'MANGA'
 
   String? _format;
   String? _status;
@@ -30,25 +35,10 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
   bool _hasSearched = false;
 
   static const _allGenres = [
-    'Action',
-    'Adventure',
-    'Comedy',
-    'Drama',
-    'Fantasy',
-    'Horror',
-    'Mahou Shoujo',
-    'Mecha',
-    'Music',
-    'Mystery',
-    'Psychological',
-    'Romance',
-    'Sci-Fi',
-    'Slice of Life',
-    'Sports',
-    'Supernatural',
-    'Thriller',
-    'Ecchi',
-    'School',
+    'Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy',
+    'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery',
+    'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life',
+    'Sports', 'Supernatural', 'Thriller', 'Ecchi', 'School',
   ];
 
   static const _genreLabels = {
@@ -73,6 +63,8 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
     'School': 'مدرسي',
   };
 
+  bool get _isManga => _mediaType == 'MANGA';
+
   Future<void> _search() async {
     setState(() {
       _loading = true;
@@ -86,6 +78,7 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
       seasonYear: _year,
       minScore: _minScore,
       sortBy: _sortBy,
+      mediaType: _mediaType, // 🆕
     );
 
     final res = await _service.advancedSearch(f);
@@ -101,6 +94,9 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final c = primaryColorNotifier.value;
+    final isManga = _isManga;
+    final mediaColor =
+        isManga ? Colors.orange : Colors.cyan;
 
     return Scaffold(
       backgroundColor: const Color(0xFF111318),
@@ -115,10 +111,12 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
             onPressed: () {
               setState(() {
                 _genres.clear();
+                _mediaType = 'ANIME'; // 🆕
                 _format = null;
                 _status = null;
                 _year = null;
                 _minScore = null;
+                _sortBy = 'POPULARITY_DESC';
                 _results = [];
                 _hasSearched = false;
               });
@@ -134,6 +132,27 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // 🆕 اختيار النوع (أنمي / مانغا)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _mediaTypeChip(
+                        label: '🎬 أنمي',
+                        value: 'ANIME',
+                        color: Colors.cyan,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _mediaTypeChip(
+                        label: '📖 مانغا',
+                        value: 'MANGA',
+                        color: Colors.orange,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Text(
                   'التصنيفات',
                   style: TextStyle(
@@ -152,11 +171,13 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                     return FilterChip(
                       label: Text(
                         _genreLabels[g] ?? g,
-                        style: const TextStyle(fontSize: 11),
+                        style:
+                            const TextStyle(fontSize: 11),
                       ),
                       selected: sel,
                       selectedColor: c,
-                      backgroundColor: const Color(0xFF111318),
+                      backgroundColor:
+                          const Color(0xFF111318),
                       side: BorderSide(
                         color: sel ? c : Colors.white24,
                       ),
@@ -179,7 +200,16 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                       child: _dropdown<String>(
                         'الصيغة',
                         _format,
-                        ['TV', 'MOVIE', 'OVA', 'ONA', 'SPECIAL'],
+                        // 🆕 صيغ المانغا مختلفة قليلاً
+                        isManga
+                            ? ['MANGA', 'ONE_SHOT', 'NOVEL']
+                            : [
+                                'TV',
+                                'MOVIE',
+                                'OVA',
+                                'ONA',
+                                'SPECIAL'
+                              ],
                         (v) => setState(() => _format = v),
                         label: _fmtLabel,
                       ),
@@ -194,7 +224,8 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                           'RELEASING',
                           'NOT_YET_RELEASED',
                         ],
-                        (v) => setState(() => _status = v),
+                        (v) =>
+                            setState(() => _status = v),
                         label: _statusLabel,
                       ),
                     ),
@@ -227,9 +258,11 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                         'أدنى تقييم',
                         _minScore,
                         [5.0, 6.0, 7.0, 8.0, 9.0],
-                        (v) => setState(() => _minScore = v),
-                        label: (x) =>
-                            x == null ? 'بدون' : x.toStringAsFixed(1),
+                        (v) =>
+                            setState(() => _minScore = v),
+                        label: (x) => x == null
+                            ? 'بدون'
+                            : x.toStringAsFixed(1),
                       ),
                     ),
                   ],
@@ -240,8 +273,10 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                   child: FilledButton.icon(
                     onPressed: _loading ? null : _search,
                     style: FilledButton.styleFrom(
-                      backgroundColor: c,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      backgroundColor:
+                          isManga ? Colors.orange : c,
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 12),
                     ),
                     icon: _loading
                         ? const SizedBox(
@@ -253,7 +288,9 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                             ),
                           )
                         : const Icon(Icons.search),
-                    label: const Text('بحث'),
+                    label: Text(
+                      isManga ? 'بحث عن مانغا' : 'بحث',
+                    ),
                   ),
                 ),
               ],
@@ -263,17 +300,23 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
             child: !_hasSearched
                 ? Center(
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisAlignment:
+                          MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.tune,
+                          isManga
+                              ? Icons.menu_book
+                              : Icons.tune,
                           size: 70,
                           color: Colors.white24,
                         ),
                         const SizedBox(height: 16),
-                        const Text(
-                          'اختر التصنيفات والإعدادات ثم اضغط بحث',
-                          style: TextStyle(color: Colors.white54),
+                        Text(
+                          isManga
+                              ? 'اختر الإعدادات ثم اضغط بحث للعثور على مانغا'
+                              : 'اختر التصنيفات والإعدادات ثم اضغط بحث',
+                          style: const TextStyle(
+                              color: Colors.white54),
                         ),
                       ],
                     ),
@@ -286,17 +329,63 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
                         ? const Center(
                             child: Text(
                               'لا توجد نتائج',
-                              style: TextStyle(color: Colors.white70),
+                              style: TextStyle(
+                                  color: Colors.white70),
                             ),
                           )
                         : ListView.builder(
-                            padding: const EdgeInsets.all(12),
+                            padding:
+                                const EdgeInsets.all(12),
                             itemCount: _results.length,
                             itemBuilder: (_, i) =>
                                 _resultCard(_results[i], c),
                           ),
           ),
         ],
+      ),
+    );
+  }
+
+  // 🆕 Chip اختيار النوع
+  Widget _mediaTypeChip({
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    final selected = _mediaType == value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        setState(() {
+          _mediaType = value;
+          _format = null; // 🆕 إعادة تعيين الصيغة عند التبديل
+          _hasSearched = false;
+          _results = [];
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withOpacity(0.2)
+              : const Color(0xFF111318),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? color : Colors.white12,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? color : Colors.white70,
+              fontWeight:
+                  selected ? FontWeight.bold : null,
+              fontSize: 13,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -350,102 +439,186 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
   }
 
   Widget _resultCard(RecommendationItem item, Color c) {
+    // 🆕 لون حسب النوع
+    final isManga = item.isManga;
+    final mediaColor =
+        isManga ? Colors.orange : Colors.cyan;
+
+    // 🆕 نص الحلقات/الفصول
+    String countText = '';
+    if (isManga &&
+        item.chapters != null &&
+        item.chapters! > 0) {
+      countText = ' • ${item.chapters} فصل';
+    } else if (!isManga &&
+        item.episodes != null &&
+        item.episodes! > 0) {
+      countText = ' • ${item.episodes} حلقة';
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: const Color(0xFF1B1F28),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white10),
       ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: item.imageUrl != null
-                ? CachedNetworkImage(
-                    imageUrl: item.imageUrl!,
-                    width: 50,
-                    height: 70,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    width: 50,
-                    height: 70,
-                    color: Colors.black26,
-                  ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${item.format ?? ""}${item.episodes != null && item.episodes! > 0 ? " • ${item.episodes} حلقة" : ""}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Colors.white54,
-                  ),
-                ),
-                if (item.score != null)
-                  Text(
-                    '⭐ ${item.score!.toStringAsFixed(1)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFFFC857),
-                    ),
-                  ),
-              ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        // 🆕 الضغط يفتح صفحة المعاينة
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  MediaPreviewScreen(item: item),
             ),
-          ),
-          IconButton(
-            icon: Icon(Icons.bookmark_add, color: c),
-            onPressed: () async {
-              final wl = WatchlistService();
-
-              final exists = (await wl.load()).any(
-                (w) => w.malId == item.malId,
-              );
-
-              if (exists) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('هذا الأنمي موجود بالفعل في قائمة المتابعة'),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: item.imageUrl != null
+                    ? CachedNetworkImage(
+                        imageUrl: item.imageUrl!,
+                        width: 50,
+                        height: 70,
+                        fit: BoxFit.cover,
+                      )
+                    : Container(
+                        width: 50,
+                        height: 70,
+                        color: Colors.black26,
+                        child: Icon(
+                          isManga
+                              ? Icons.menu_book
+                              : Icons.movie,
+                          color: mediaColor,
+                          size: 20,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
+                    const SizedBox(height: 4),
+                    // 🆕 شارة النوع + الصيغة + العدد
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: mediaColor.withOpacity(0.2),
+                            borderRadius:
+                                BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            isManga ? 'مانغا' : 'أنمي',
+                            style: TextStyle(
+                              fontSize: 9,
+                              color: mediaColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${item.format ?? ""}$countText',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Colors.white54,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.score != null)
+                      Text(
+                        '⭐ ${item.score!.toStringAsFixed(1)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFFFC857),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'أضف لقائمة المتابعة',
+                icon: Icon(
+                  Icons.bookmark_add,
+                  color: c,
+                ),
+                onPressed: () async {
+                  final wl = WatchlistService();
+
+                  final exists = (await wl.load()).any(
+                    (w) => w.malId == item.malId,
                   );
-                }
-                return;
-              }
 
-              final String? img = item.imageUrl != null
-                  ? await wl.downloadImage(item.imageUrl!)
-                  : null;
+                  if (exists) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'هذا العمل موجود بالفعل في قائمة المتابعة',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
 
-              final watchlistItem = WatchlistItemFactory.create(item, img);
+                  final String? img =
+                      item.imageUrl != null
+                          ? await wl
+                              .downloadImage(item.imageUrl!)
+                          : null;
 
-              await wl.add(watchlistItem);
+                  final watchlistItem =
+                      WatchlistItemFactory.create(
+                    item,
+                    img,
+                  );
 
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('✅ أضيف لقائمة المتابعة'),
-                  ),
-                );
-              }
-            },
+                  await wl.add(watchlistItem);
+
+                  if (mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          '✅ أضيف لقائمة المتابعة',
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -458,6 +631,9 @@ class _AdvancedSearchScreenState extends State<AdvancedSearchScreen> {
             'OVA': 'OVA',
             'ONA': 'ONA',
             'SPECIAL': 'خاص',
+            'MANGA': 'مانغا',
+            'ONE_SHOT': 'قصة قصيرة',
+            'NOVEL': 'رواية',
           }[v] ??
           v;
 
