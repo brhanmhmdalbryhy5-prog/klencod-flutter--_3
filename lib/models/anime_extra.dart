@@ -2,11 +2,13 @@ class AnimeTrailer {
   final String id;
   final String site;
   final String thumbnail;
+
   const AnimeTrailer({
     required this.id,
     required this.site,
     required this.thumbnail,
   });
+
   String get youtubeUrl => site == 'youtube'
       ? 'https://www.youtube.com/watch?v=$id'
       : 'https://www.dailymotion.com/video/$id';
@@ -52,7 +54,7 @@ class RecommendationItem {
   bool get isManga => mediaType == 'MANGA';
   bool get isAnime => mediaType == 'ANIME';
 
-  // 🆕 للتحويل إلى Map (للحفظ المحلي)
+  // 🆕 للتحويل إلى Map (للحفظ المحلي في المكتبة)
   Map<String, dynamic> toMap() => {
         'malId': malId,
         'title': title,
@@ -104,6 +106,7 @@ class CharacterDetail {
   final int favourites;
   final String role;
   final List<Map<String, String>> voiceActors;
+
   const CharacterDetail({
     required this.id,
     required this.name,
@@ -126,6 +129,7 @@ class AiringItem {
   final String? imageUrl;
   final int episode;
   final DateTime airingAt;
+
   const AiringItem({
     required this.mediaId,
     required this.title,
@@ -133,7 +137,9 @@ class AiringItem {
     required this.episode,
     required this.airingAt,
   });
+
   Duration get timeUntil => airingAt.difference(DateTime.now());
+
   bool get isToday {
     final now = DateTime.now();
     return airingAt.year == now.year &&
@@ -153,6 +159,25 @@ class AiringItem {
     ];
     return days[airingAt.weekday - 1];
   }
+
+  // 🆕 للـ caching في SharedPreferences (جدول الحلقات الأسبوعي)
+  Map<String, dynamic> toMap() => {
+        'mediaId': mediaId,
+        'title': title,
+        'imageUrl': imageUrl,
+        'episode': episode,
+        'airingAt': airingAt.millisecondsSinceEpoch,
+      };
+
+  factory AiringItem.fromMap(Map<String, dynamic> map) => AiringItem(
+        mediaId: (map['mediaId'] as num?)?.toInt() ?? 0,
+        title: map['title']?.toString() ?? '',
+        imageUrl: map['imageUrl']?.toString(),
+        episode: (map['episode'] as num?)?.toInt() ?? 0,
+        airingAt: DateTime.fromMillisecondsSinceEpoch(
+          (map['airingAt'] as num?)?.toInt() ?? 0,
+        ),
+      );
 }
 
 class SearchFilters {
