@@ -29,8 +29,7 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
   static const String _milestonesSeenKey = 'milestones_seen';
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 2000 لقب فريد — 20 بادئة × 20 صفة × 5 أنواع
-  // كل لقب يفتح عند إضافة أنمي واحد | بلا شرك
+  // 2000 لقب فريد — 20 بادئة × 20 صفة × 5 أنواع
   // ══════════════════════════════════════════════════════════════
   static const int _titlesPerLevel = 1;
 
@@ -52,8 +51,7 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
     'الأنمي', 'المانغا', 'الأوتاكو', 'القصص', 'الأساطير',
   ];
 
-  static const int _totalTitles =
-      20 * 20 * 5; // = 2000
+  static const int _totalTitles = 20 * 20 * 5;
 
   static String _generateTitle(int index) {
     if (index < 0) index = 0;
@@ -71,8 +69,11 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
   }
 
   void _scrollToLatestAchievement() {
-    int unlockedIndex = (animes.length / _titlesPerLevel).floor() - 1;
-    if (unlockedIndex > _totalTitles - 1) unlockedIndex = _totalTitles - 1;
+    int unlockedIndex =
+        (animes.length / _titlesPerLevel).floor() - 1;
+    if (unlockedIndex > _totalTitles - 1) {
+      unlockedIndex = _totalTitles - 1;
+    }
     if (unlockedIndex < 0) unlockedIndex = 0;
 
     double offset = (unlockedIndex * 90.0) - 150.0;
@@ -80,7 +81,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_achievementsController.hasClients) {
-        double maxScroll = _achievementsController.position.maxScrollExtent;
+        double maxScroll =
+            _achievementsController.position.maxScrollExtent;
         _achievementsController.animateTo(
           offset > maxScroll ? maxScroll : offset,
           duration: const Duration(milliseconds: 1000),
@@ -94,12 +96,14 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
     final saved = await storage.loadAnimes();
     if (!mounted) return;
 
-    final newCount = saved.where((a) => a.parentId == null).length;
+    final newCount =
+        saved.where((a) => a.parentId == null).length;
 
     try {
       final prefs = await SharedPreferences.getInstance();
       final lastCount = prefs.getInt(_lastMilestoneKey) ?? 0;
-      final seenBefore = prefs.getBool(_milestonesSeenKey) ?? false;
+      final seenBefore =
+          prefs.getBool(_milestonesSeenKey) ?? false;
 
       if (seenBefore && newCount > lastCount && newCount > 0) {
         final lastTitle = _generateTitle(newCount - 1);
@@ -126,14 +130,38 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
 
   double get averageRating {
     if (ratedAnimes.isEmpty) return 0;
-    return ratedAnimes.fold<double>(0, (sum, anime) => sum + anime.rating) /
+    return ratedAnimes.fold<double>(
+            0, (sum, anime) => sum + anime.rating) /
         ratedAnimes.length;
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 عدّادات حسب النوع (أنمي / مانغا)
+  // ══════════════════════════════════════════════════════════════
+  int get animeCount => animes.where((a) => !a.isManga).length;
+  int get mangaCount => animes.where((a) => a.isManga).length;
+
+  /// 🆕 إجمالي الحلقات (للأنمي فقط)
   int get totalEpisodesWatched {
-    return _allAnimes.fold<int>(0, (sum, a) {
+    return _allAnimes
+        .where((a) => !a.isManga)
+        .fold<int>(0, (sum, a) {
       if (a.status == 'مكتمل') {
-        return sum + (a.episodes > 0 ? a.episodes : a.watchedEpisodes);
+        return sum +
+            (a.episodes > 0 ? a.episodes : a.watchedEpisodes);
+      }
+      return sum + a.watchedEpisodes;
+    });
+  }
+
+  /// 🆕 إجمالي الفصول (للمانغا فقط)
+  int get totalChaptersRead {
+    return _allAnimes
+        .where((a) => a.isManga)
+        .fold<int>(0, (sum, a) {
+      if (a.status == 'مكتمل') {
+        return sum +
+            (a.episodes > 0 ? a.episodes : a.watchedEpisodes);
       }
       return sum + a.watchedEpisodes;
     });
@@ -141,7 +169,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
 
   double get completionRate {
     if (animes.isEmpty) return 0;
-    final completed = animes.where((a) => a.status == 'مكتمل').length;
+    final completed =
+        animes.where((a) => a.status == 'مكتمل').length;
     return (completed / animes.length) * 100;
   }
 
@@ -156,7 +185,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
               .toList()
           : <String>[];
       for (final genre in genres) {
-        scores[genre] = (scores[genre] ?? 0.0) + anime.rating;
+        scores[genre] =
+            (scores[genre] ?? 0.0) + anime.rating;
       }
     }
     return scores;
@@ -201,8 +231,10 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
           ]),
           const SizedBox(height: 10),
           Text(
-              'لقد أضفت $totalCount أنمي. كل أنمي يفتح لقباً جديداً!',
-              style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              // 🆕 نص شامل (أنمي + مانغا)
+              'لقد أضفت $totalCount عملاً. كل عمل يفتح لقباً جديداً!',
+              style: const TextStyle(
+                  color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 16),
           SizedBox(
             height: 110,
@@ -231,7 +263,9 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
                               ? color.withOpacity(0.2)
                               : Colors.white10,
                           border: Border.all(
-                              color: isUnlocked ? color : Colors.white24,
+                              color: isUnlocked
+                                  ? color
+                                  : Colors.white24,
                               width: 2),
                           boxShadow: isUnlocked
                               ? [
@@ -242,8 +276,11 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
                                 ]
                               : [],
                         ),
-                        child: Icon(isUnlocked ? icon : Icons.lock,
-                            color: isUnlocked ? color : Colors.white38,
+                        child: Icon(
+                            isUnlocked ? icon : Icons.lock,
+                            color: isUnlocked
+                                ? color
+                                : Colors.white38,
                             size: 30),
                       ),
                       const SizedBox(height: 8),
@@ -252,13 +289,16 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              color:
-                                  isUnlocked ? Colors.white : Colors.white54,
+                              color: isUnlocked
+                                  ? Colors.white
+                                  : Colors.white54,
                               fontSize: 10,
                               fontWeight: FontWeight.bold)),
                       Text('$count',
                           style: TextStyle(
-                              color: isUnlocked ? color : Colors.white38,
+                              color: isUnlocked
+                                  ? color
+                                  : Colors.white38,
                               fontSize: 10)),
                     ],
                   ),
@@ -289,7 +329,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
               children: [
                 _buildIntroduction(),
                 const SizedBox(height: 22),
-                const Text('ملامح ذوقك في الأنمي',
+                // 🆕 العنوان شامل
+                const Text('ملامح ذوقك في الأنمي والمانغا',
                     style: TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -313,11 +354,15 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
       decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
           gradient: LinearGradient(
-              colors: [primaryColor, primaryColor.withOpacity(0.4)],
+              colors: [
+                primaryColor,
+                primaryColor.withOpacity(0.4)
+              ],
               begin: Alignment.topRight,
               end: Alignment.bottomLeft),
           border: Border.all(
-              color: primaryColor.withOpacity(0.5), width: 1.5),
+              color: primaryColor.withOpacity(0.5),
+              width: 1.5),
           boxShadow: [
             BoxShadow(
                 color: primaryColor.withOpacity(0.4),
@@ -327,7 +372,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.psychology_alt, color: Colors.white, size: 42),
+          Icon(Icons.psychology_alt,
+              color: Colors.white, size: 42),
           SizedBox(height: 12),
           Text('ماذا تكشف اختياراتك عنك؟',
               style: TextStyle(
@@ -336,12 +382,16 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
                   fontWeight: FontWeight.bold)),
           SizedBox(height: 8),
           Text('تحليل ذوقك من خلال تقييماتك ومفضلاتك.',
-              style: TextStyle(color: Colors.white70, height: 1.6)),
+              style: TextStyle(
+                  color: Colors.white70, height: 1.6)),
         ],
       ),
     );
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 6 بطاقات: أنمي / مانغا / حلقات / فصول / إكمال / تقييم
+  // ══════════════════════════════════════════════════════════════
   Widget _buildStatistics() {
     return GridView.count(
       crossAxisCount: 2,
@@ -351,13 +401,19 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
       crossAxisSpacing: 10,
       childAspectRatio: 1.5,
       children: [
-        _statCard('إجمالي الأنميات', '${animes.length}', Icons.movie,
+        _statCard('الأنميات', '$animeCount', Icons.movie,
             const Color(0xFF247BA0)),
-        _statCard('الحلقات (شاملة المواسم)', '$totalEpisodesWatched',
+        _statCard('المانغا', '$mangaCount', Icons.menu_book,
+            const Color(0xFFFF9800)),
+        _statCard('الحلقات المشاهدة', '$totalEpisodesWatched',
             Icons.play_circle_fill, const Color(0xFF8B65C6)),
-        _statCard('نسبة الإكمال',
+        _statCard('الفصول المقروءة', '$totalChaptersRead',
+            Icons.auto_stories, const Color(0xFFE91E63)),
+        _statCard(
+            'نسبة الإكمال',
             '${completionRate.toStringAsFixed(0)}%',
-            Icons.donut_large, const Color(0xFF00ACC1)),
+            Icons.donut_large,
+            const Color(0xFF00ACC1)),
         _statCard(
             'متوسط تقييمك',
             ratedAnimes.isEmpty
@@ -376,7 +432,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
       decoration: BoxDecoration(
           color: panel,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withOpacity(0.5), width: 1.5),
+          border: Border.all(
+              color: color.withOpacity(0.5), width: 1.5),
           boxShadow: [
             BoxShadow(
                 color: color.withOpacity(0.35),
@@ -397,6 +454,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
                       fontSize: 20,
                       fontWeight: FontWeight.bold)),
               Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white60, fontSize: 11)),
             ],
@@ -412,7 +471,8 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
     if (scores.isEmpty) return Container();
 
     final topScores = scores.take(5).toList();
-    final total = topScores.fold<double>(0, (sum, e) => sum + e.value);
+    final total =
+        topScores.fold<double>(0, (sum, e) => sum + e.value);
     final List<Color> chartColors = [
       primaryColorNotifier.value,
       const Color(0xFF247BA0),
@@ -446,11 +506,14 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
               PieChartData(
                 sectionsSpace: 3,
                 centerSpaceRadius: 40,
-                sections: List.generate(topScores.length, (index) {
+                sections:
+                    List.generate(topScores.length, (index) {
                   final entry = topScores[index];
-                  final percentage = (entry.value / total) * 100;
+                  final percentage =
+                      (entry.value / total) * 100;
                   return PieChartSectionData(
-                    color: chartColors[index % chartColors.length],
+                    color: chartColors[
+                        index % chartColors.length],
                     value: entry.value,
                     title: '${percentage.toStringAsFixed(0)}%',
                     radius: 55,
@@ -467,21 +530,27 @@ class _OtakuOracleScreenState extends State<OtakuOracleScreen> {
           Wrap(
             spacing: 12,
             runSpacing: 8,
-            children: List.generate(topScores.length, (index) {
+            children:
+                List.generate(topScores.length, (index) {
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // 🆕 إصلاح bug: color داخل decoration فقط
                   Container(
                     width: 12,
                     height: 12,
-                    color: chartColors[index % chartColors.length],
                     decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(3)),
+                      color: chartColors[
+                          index % chartColors.length],
+                      borderRadius:
+                          BorderRadius.circular(3),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(topScores[index].key,
                       style: const TextStyle(
-                          color: Colors.white70, fontSize: 12)),
+                          color: Colors.white70,
+                          fontSize: 12)),
                 ],
               );
             }),
