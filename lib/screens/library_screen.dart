@@ -41,7 +41,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final Set<String> _selectedAnimeIds = {};
   bool _cinematicEnabled = false;
 
-  // 🆕 حالة تحميل التوصيات للجميع
   bool _fetchingAllRecs = false;
   int _recsFetchProgress = 0;
   int _recsFetchTotal = 0;
@@ -180,7 +179,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 تحميل التوصيات للجميع
+  // تحميل التوصيات للجميع
   // ══════════════════════════════════════════════════════════════
   Future<void> _fetchAllRecommendations() async {
     if (_fetchingAllRecs) return;
@@ -334,6 +333,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 زيادة حلقة/فصل + تحديث date (للترتيب في "استمر في المشاهدة")
+  // ══════════════════════════════════════════════════════════════
   Future<void> _incrementWatched(Anime anime) async {
     if (anime.episodes > 0 && anime.watchedEpisodes >= anime.episodes) {
       if (mounted) {
@@ -349,6 +351,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final idx = allAnimes.indexWhere((a) => a.id == anime.id);
     if (idx == -1) return;
     allAnimes[idx].watchedEpisodes++;
+    allAnimes[idx].date = DateTime.now().toIso8601String(); // 🆕
     final isNowComplete = anime.episodes > 0 && allAnimes[idx].watchedEpisodes >= anime.episodes;
     final isOneLeft = anime.episodes > 0 && allAnimes[idx].watchedEpisodes == anime.episodes - 1;
     if (isNowComplete) allAnimes[idx].status = 'مكتمل';
@@ -499,6 +502,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => _selectedAnimeIds.clear());
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 تحديد كمكتمل + تحديث date
+  // ══════════════════════════════════════════════════════════════
   Future<void> _markSelectedAsCompleted() async {
     if (_selectedAnimeIds.isEmpty) return;
     final count = _selectedAnimeIds.length;
@@ -525,6 +531,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       for (final anime in allAnimes) {
         if (_selectedAnimeIds.contains(anime.id)) {
           if (anime.episodes > 0) anime.watchedEpisodes = anime.episodes;
+          anime.date = DateTime.now().toIso8601String(); // 🆕
           anime.status = 'مكتمل';
           updated++;
         }
@@ -827,6 +834,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 جلب البيانات + mediaType + imageUrl
+  // ══════════════════════════════════════════════════════════════
   Future<void> _fetchDataManually(Anime anime) async {
     if (anime.title.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -835,7 +845,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     showDialog(context: context, barrierDismissible: false,
       builder: (_) => const Center(child: CircularProgressIndicator()));
-    final data = await apiService.fetchAnimeData(anime.title, downloadImages: true);
+    final data = await apiService.fetchAnimeData(
+      anime.title,
+      downloadImages: true,
+      mediaType: anime.mediaType, // 🆕
+    );
     if (!mounted) return;
     Navigator.pop(context);
     final List<String> genres = data['genres'];
@@ -843,6 +857,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final int episodes = data['episodes'];
     final double? globalRating = data['globalRating'];
     final int? releaseYear = data['releaseYear'];
+    final String? imageUrl = data['imageUrl']; // 🆕
     final String? imagePath = data['imagePath'];
     final String? fetchedFormat = data['format'];
     final String? studios = data['studios'];
@@ -856,6 +871,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (episodes > 0) target.episodes = episodes;
         if (globalRating != null) target.globalRating = globalRating;
         if (releaseYear != null) target.releaseYear = releaseYear;
+        if (imageUrl != null) target.imageUrl = imageUrl; // 🆕
         if (imagePath != null) target.imagePath = imagePath;
         if (fetchedFormat != null) target.format = fetchedFormat;
         if (studios != null) target.studios = studios;
@@ -1644,7 +1660,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 const Text('مكتبة الأنمي',
                   style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
-                // 🆕 عدّاد ذكي
                 Builder(builder: (_) {
                   final int animeCount = animes.where((a) => !a.isManga).length;
                   final int mangaCount = animes.where((a) => a.isManga).length;
@@ -1659,7 +1674,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     style: const TextStyle(color: Colors.white60));
                 }),
                 const SizedBox(height: 10),
-                // 🆕 زر التوصيات للجميع
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.cyan.withOpacity(0.1),
@@ -1749,7 +1763,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   }).toList(),
                 )),
                 const SizedBox(height: 10),
-                // 🆕 فلتر النوع (أنمي/مانغا)
                 SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
                   children: ['الكل', 'أنمي', 'مانغا'].map((mt) {
                     final selected = selectedMediaType == mt;
