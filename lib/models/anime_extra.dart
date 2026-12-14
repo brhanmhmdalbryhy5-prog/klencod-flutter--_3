@@ -23,15 +23,16 @@ class RecommendationItem {
   final int? episodes;
   final double? score;
   final String? genres;
-
-  // 🆕 حقول جديدة
-  final String mediaType; // 'ANIME' أو 'MANGA'
+  final String mediaType;
   final String? summary;
   final int? chapters;
   final int? volumes;
   final String? status;
   final int? seasonYear;
   final String? studios;
+
+  // 🆕 الشخصيات
+  final List<Map<String, dynamic>> characters;
 
   const RecommendationItem({
     required this.malId,
@@ -49,12 +50,12 @@ class RecommendationItem {
     this.status,
     this.seasonYear,
     this.studios,
+    this.characters = const [], // 🆕
   });
 
   bool get isManga => mediaType == 'MANGA';
   bool get isAnime => mediaType == 'ANIME';
 
-  // 🆕 للتحويل إلى Map (للحفظ المحلي في المكتبة)
   Map<String, dynamic> toMap() => {
         'malId': malId,
         'title': title,
@@ -71,6 +72,7 @@ class RecommendationItem {
         'status': status,
         'seasonYear': seasonYear,
         'studios': studios,
+        'characters': characters, // 🆕
       };
 
   factory RecommendationItem.fromMap(Map<String, dynamic> map) =>
@@ -90,6 +92,10 @@ class RecommendationItem {
         status: map['status']?.toString(),
         seasonYear: (map['seasonYear'] as num?)?.toInt(),
         studios: map['studios']?.toString(),
+        characters: (map['characters'] as List?)
+                ?.map((e) => Map<String, dynamic>.from(e))
+                .toList() ??
+            [], // 🆕
       );
 }
 
@@ -160,7 +166,6 @@ class AiringItem {
     return days[airingAt.weekday - 1];
   }
 
-  // 🆕 للـ caching في SharedPreferences (جدول الحلقات الأسبوعي)
   Map<String, dynamic> toMap() => {
         'mediaId': mediaId,
         'title': title,
@@ -189,9 +194,7 @@ class SearchFilters {
   final int? minEpisodes;
   final double? minScore;
   final String? sortBy;
-
-  // 🆕 نوع البحث (أنمي/مانغا)
-  final String mediaType; // 'ANIME' أو 'MANGA'
+  final String mediaType;
 
   const SearchFilters({
     this.genres = const {},
