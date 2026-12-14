@@ -1,7 +1,10 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+
 import '../main.dart';
+import '../models/anime.dart';
 import '../services/data_health_service.dart';
+import '../services/storage_service.dart';
 
 class DataHealthScreen extends StatefulWidget {
   const DataHealthScreen({super.key});
@@ -18,6 +21,10 @@ class _DataHealthScreenState extends State<DataHealthScreen>
   double _progress = 0.0;
   DataHealthReport? _report;
   late AnimationController _controller;
+
+  // 🆕 عدّادات النوع
+  int _animeCount = 0;
+  int _mangaCount = 0;
 
   @override
   void initState() {
@@ -42,6 +49,17 @@ class _DataHealthScreenState extends State<DataHealthScreen>
       _progress = 0.0;
       _status = autoFix ? 'جاري الفحص والإصلاح...' : 'جاري فحص المكتبة...';
     });
+
+    // 🆕 قراءة الأنمي/المانغا لعدّ النوع
+    try {
+      final animes = await StorageService().loadAnimes();
+      if (mounted) {
+        setState(() {
+          _animeCount = animes.where((a) => !a.isManga).length;
+          _mangaCount = animes.where((a) => a.isManga).length;
+        });
+      }
+    } catch (_) {}
 
     final report = await DataHealthService().scan(
       autoFix: autoFix,
@@ -164,7 +182,7 @@ class _DataHealthScreenState extends State<DataHealthScreen>
             Text(
               _fixing
                   ? 'يقوم التطبيق بحذف المراجع للملفات المفقودة...'
-                  : 'يمر التطبيق على كل أنمي للتحقق من الصور والفيديوهات...',
+                  : 'يمر التطبيق على كل عمل للتحقق من الصور والفيديوهات...',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),
@@ -186,27 +204,28 @@ class _DataHealthScreenState extends State<DataHealthScreen>
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // بطاقة الصحة العامة
           _buildHealthScoreCard(report, scoreColor, primaryColor),
           const SizedBox(height: 16),
 
-          // إحصائيات سريعة
           _buildQuickStats(report, primaryColor),
           const SizedBox(height: 16),
 
-          // رسم بياني: توزيع المساحة
+          // 🆕 توزيع الأنمي/المانغا
+          if (_animeCount + _mangaCount > 0) ...[
+            _buildMediaTypeChart(primaryColor),
+            const SizedBox(height: 16),
+          ],
+
           if (report.totalBytes > 0) ...[
             _buildStorageChart(report, primaryColor),
             const SizedBox(height: 16),
           ],
 
-          // رسم بياني: المشاكل حسب النوع
           if (report.issues.isNotEmpty) ...[
             _buildIssuesChart(report, primaryColor),
             const SizedBox(height: 16),
           ],
 
-          // قائمة المشاكل
           if (report.issues.isNotEmpty)
             _buildIssuesList(report, primaryColor)
           else
@@ -214,7 +233,6 @@ class _DataHealthScreenState extends State<DataHealthScreen>
 
           const SizedBox(height: 20),
 
-          // أزرار الإجراءات
           _buildActionButtons(report, primaryColor),
 
           const SizedBox(height: 40),
@@ -224,7 +242,7 @@ class _DataHealthScreenState extends State<DataHealthScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // بطاقة الصحة (مع رسم دائري)
+  // بطاقة الصحة
   // ══════════════════════════════════════════════════════════════
   Widget _buildHealthScoreCard(
       DataHealthReport report, Color scoreColor, Color primaryColor) {
@@ -251,7 +269,6 @@ class _DataHealthScreenState extends State<DataHealthScreen>
           ),
           child: Row(
             children: [
-              // دائرة التقييم
               SizedBox(
                 width: 110,
                 height: 110,
@@ -299,11 +316,14 @@ class _DataHealthScreenState extends State<DataHealthScreen>
                         style:
                             TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 12),
+                    // 🆕 3 miniStats: إجمالي الأعمال + أنمي + مغا
                     Row(
                       children: [
-                        _miniStat('${report.totalAnimes}', 'أنمي'),
-                        const SizedBox(width: 16),
-                        _miniStat('${report.issues.length}', 'مشكلة'),
+                        _miniStat('${report.totalAnimes}', 'إجمالي'),
+                        const SizedBox(width: 12),
+                        _miniStat('$_animeCount', 'أنمي'),
+                        const SizedBox(width: 12),
+                        _miniStat('$_mangaCount', 'مانغا'),
                       ],
                     ),
                   ],
@@ -341,7 +361,8 @@ class _DataHealthScreenState extends State<DataHealthScreen>
       crossAxisSpacing: 10,
       childAspectRatio: 1.7,
       children: [
-        _statBox('الأنميات', '${report.totalAnimes}',
+        // 🆕 عنوان أوضح
+        _statBox('إجمالي الأعمال', '${report.totalAnimes}',
             Icons.movie_creation, Colors.cyan),
         _statBox('الشخصيات', '${report.totalCharacters}',
             Icons.people, Colors.purpleAccent),
@@ -385,7 +406,122 @@ class _DataHealthScreenState extends State<DataHealthScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // رسم بياني: توزيع المساحة (Pie Chart)
+  // 🆕 رسم بياني: توزيع الأنمي/المانغا
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildMediaTypeChart(Color primaryColor) {
+    final total = _animeCount + _mangaCount;
+    if (total == 0) return const SizedBox.shrink();
+
+    return _cardWrapper(
+      icon: Icons.category,
+      iconColor: Colors.orange,
+      title: 'توزيع الأعمال حسب النوع',
+      child: SizedBox(
+        height: 190,
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: PieChart(
+                PieChartData(
+                  sectionsSpace: 3,
+                  centerSpaceRadius: 35,
+                  sections: [
+                    if (_animeCount > 0)
+                      PieChartSectionData(
+                        color: Colors.cyan,
+                        value: _animeCount.toDouble(),
+                        title:
+                            '${(_animeCount / total * 100).toStringAsFixed(0)}%',
+                        radius: 55,
+                        titleStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    if (_mangaCount > 0)
+                      PieChartSectionData(
+                        color: Colors.orange,
+                        value: _mangaCount.toDouble(),
+                        title:
+                            '${(_mangaCount / total * 100).toStringAsFixed(0)}%',
+                        radius: 55,
+                        titleStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _typeLegendRow('🎬 أنمي', _animeCount, Colors.cyan),
+                  const SizedBox(height: 8),
+                  _typeLegendRow('📖 مانغا', _mangaCount, Colors.orange),
+                  const SizedBox(height: 8),
+                  const Divider(color: Colors.white12, height: 16),
+                  _typeLegendRow(
+                    '📊 الإجمالي',
+                    total,
+                    primaryColor,
+                    bold: true,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _typeLegendRow(
+    String label,
+    int count,
+    Color color, {
+    bool bold = false,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: bold ? Colors.white : Colors.white70,
+              fontSize: 12,
+              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ),
+        Text(
+          '$count',
+          style: TextStyle(
+            color: color,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // رسم بياني: توزيع المساحة
   // ══════════════════════════════════════════════════════════════
   Widget _buildStorageChart(DataHealthReport report, Color primaryColor) {
     final entries = <MapEntry<String, int>>[
@@ -476,7 +612,7 @@ class _DataHealthScreenState extends State<DataHealthScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // رسم بياني: المشاكل حسب النوع (Bar Chart)
+  // رسم بياني: المشاكل حسب النوع
   // ══════════════════════════════════════════════════════════════
   Widget _buildIssuesChart(DataHealthReport report, Color primaryColor) {
     final byType = report.issuesByType.entries.toList()
@@ -560,7 +696,6 @@ class _DataHealthScreenState extends State<DataHealthScreen>
   // قائمة المشاكل
   // ══════════════════════════════════════════════════════════════
   Widget _buildIssuesList(DataHealthReport report, Color primaryColor) {
-    // تجميع المشاكل حسب النوع
     final grouped = <HealthIssueType, List<HealthIssue>>{};
     for (final issue in report.issues) {
       grouped.putIfAbsent(issue.type, () => []).add(issue);
@@ -638,14 +773,22 @@ class _DataHealthScreenState extends State<DataHealthScreen>
 
   IconData _iconForType(HealthIssueType type) {
     switch (type) {
-      case HealthIssueType.missingCover: return Icons.image_not_supported;
-      case HealthIssueType.missingBackCover: return Icons.flip;
-      case HealthIssueType.missingVideo: return Icons.videocam_off;
-      case HealthIssueType.missingCharacterImage: return Icons.person_off;
-      case HealthIssueType.missingSceneImage: return Icons.broken_image;
-      case HealthIssueType.emptyTitle: return Icons.title;
-      case HealthIssueType.emptyGenre: return Icons.category;
-      case HealthIssueType.duplicate: return Icons.content_copy;
+      case HealthIssueType.missingCover:
+        return Icons.image_not_supported;
+      case HealthIssueType.missingBackCover:
+        return Icons.flip;
+      case HealthIssueType.missingVideo:
+        return Icons.videocam_off;
+      case HealthIssueType.missingCharacterImage:
+        return Icons.person_off;
+      case HealthIssueType.missingSceneImage:
+        return Icons.broken_image;
+      case HealthIssueType.emptyTitle:
+        return Icons.title;
+      case HealthIssueType.emptyGenre:
+        return Icons.category;
+      case HealthIssueType.duplicate:
+        return Icons.content_copy;
     }
   }
 
