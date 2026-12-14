@@ -55,6 +55,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<Anime> _allAnimes = [];
   String selectedStatus = 'الكل';
   String selectedType = 'الكل';
+  String selectedMediaType = 'الكل'; // 🆕 فلتر أنمي/مانغا
   double selectedRatingFilter = 0;
   String searchText = '';
   String sortMode = 'newest';
@@ -114,7 +115,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
         viewMode = prefs.getInt(_viewKey) ?? 0;
         _cinematicEnabled = prefs.getBool(_cinematicKey) ?? false;
 
-        // إذا كان الوضع الحالي سينمائي لكنه معطل → ارجع للقائمة
         if (!_cinematicEnabled && viewMode == 3) {
           viewMode = 0;
         }
@@ -136,7 +136,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (_cinematicEnabled) {
         viewMode = (viewMode + 1) % 5;
       } else {
-        // 0, 1, 2, 4 (تخطي 3 = سينمائي)
         const modes = [0, 1, 2, 4];
         final idx = modes.indexOf(viewMode);
         if (idx == -1) {
@@ -184,9 +183,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // +1 حلقة
-  // ══════════════════════════════════════════════════════════════
   Future<void> _incrementWatched(Anime anime) async {
     if (anime.episodes > 0 && anime.watchedEpisodes >= anime.episodes) {
       if (mounted) {
@@ -257,9 +253,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // نافذة التقييم (Slider + نجوم + مسح)
-  // ══════════════════════════════════════════════════════════════
   Future<void> _openRatingDialog(Anime anime) async {
     HapticFeedback.selectionClick();
     double tempRating = anime.rating;
@@ -395,9 +388,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // التحديد المتعدد (يبقى للاستخدام المستقبلي من الإعدادات)
-  // ══════════════════════════════════════════════════════════════
+  // 🆕 ملصق النوع (أنمي / مانغا)
+  Widget _buildMediaTypeLabel(Anime anime, {bool compact = false}) {
+    final isManga = anime.mediaType == 'manga';
+    final color = isManga ? Colors.orange : Colors.cyan;
+    final label = isManga ? 'مانغا' : 'أنمي';
+    final icon = isManga ? Icons.menu_book : Icons.movie;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: compact ? 10 : 11, color: color),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: compact ? 9 : 10,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
   void _toggleSelectionMode() {
     HapticFeedback.selectionClick();
     setState(() {
@@ -504,24 +518,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // فلترة (مع تعديل #2: قيد المشاهدة = مواسم)
-  // ══════════════════════════════════════════════════════════════
   List<Anime> get filteredAnimes {
     final query = searchText.trim().toLowerCase();
 
     final List<Anime> sourceList;
     if (selectedStatus == 'قيد المشاهدة (تقدم)') {
-      // 🆕: المواسم فقط (والأنميات المستقلة بدون مواسم)
       sourceList = _allAnimes.where((a) {
         final hasProgress = a.watchedEpisodes > 0 &&
             (a.episodes == 0 || a.watchedEpisodes < a.episodes);
         if (!hasProgress) return false;
 
-        // إذا كان موسم → اعرضه
         if (a.parentId != null) return true;
 
-        // إذا كان الأصل → اعرضه فقط إذا لم يكن له مواسم
         final hasChildren = _allAnimes.any((s) => s.parentId == a.id);
         return !hasChildren;
       }).toList();
@@ -533,6 +541,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final matchesSearch = anime.title.toLowerCase().contains(query) ||
           anime.genre.toLowerCase().contains(query) ||
           anime.character.toLowerCase().contains(query);
+
+      // 🆕 فلترة حسب النوع (أنمي/مانغا)
+      bool matchesMediaType = true;
+      if (selectedMediaType == 'أنمي') {
+        matchesMediaType = anime.mediaType != 'manga';
+      } else if (selectedMediaType == 'مانغا') {
+        matchesMediaType = anime.mediaType == 'manga';
+      }
 
       bool matchesType = true;
       if (selectedType == 'أفلام') {
@@ -580,7 +596,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           matchesType &&
           matchesStatus &&
           matchesRating &&
-          matchesAdvanced;
+          matchesAdvanced &&
+          matchesMediaType; // 🆕
     }).toList();
 
     switch (sortMode) {
@@ -1101,6 +1118,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     String? imagePath = anime.imagePath;
     bool imageChanged = false;
     String? selectedFormat = anime.format;
+    String selectedMediaType = anime.mediaType; // 🆕
     List<String> selectedGenres = anime.genre
         .split('،')
         .map((e) => e.trim())
@@ -1173,6 +1191,40 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             controller: titleController,
                             decoration: const InputDecoration(
                                 labelText: 'اسم الأنمي (اختياري)')),
+                        const SizedBox(height: 10),
+                        // 🆕 اختيار النوع (أنمي/مانغا)
+                        DropdownButtonFormField<String>(
+                          value: selectedMediaType,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'النوع (أنمي / مانغا)',
+                            prefixIcon: Icon(Icons.category),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'anime',
+                              child: Row(children: [
+                                Icon(Icons.movie,
+                                    size: 16, color: Colors.cyan),
+                                SizedBox(width: 8),
+                                Text('🎬 أنمي'),
+                              ]),
+                            ),
+                            DropdownMenuItem(
+                              value: 'manga',
+                              child: Row(children: [
+                                Icon(Icons.menu_book,
+                                    size: 16, color: Colors.orange),
+                                SizedBox(width: 8),
+                                Text('📖 مانغا'),
+                              ]),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            setDialogState(
+                                () => selectedMediaType = v ?? 'anime');
+                          },
+                        ),
                         const SizedBox(height: 10),
                         InkWell(
                           onTap: () async {
@@ -1390,7 +1442,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ..summary = summaryController.text.trim()
         ..memory = memoryController.text.trim()
         ..imagePath = imagePath
-        ..format = selectedFormat;
+        ..format = selectedFormat
+        ..mediaType = selectedMediaType; // 🆕
 
       final saved = await storage.saveAnimes(allAnimes);
       if (!mounted) return;
@@ -1512,7 +1565,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // 🆕 شريط بيانات كامل (استوديو + نوع + ملخص)
   Widget _buildFullDetails(Anime anime, Color color) {
     final formatLabel = _formatLabel(anime.format);
     return Column(
@@ -1631,7 +1683,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ]),
                           const SizedBox(height: 4),
                           _buildQuickRating(anime),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
+                          _buildMediaTypeLabel(anime), // 🆕
+                          const SizedBox(height: 4),
                           Text(
                               anime.genre.isEmpty
                                   ? 'بدون تصنيف'
@@ -1771,6 +1825,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildAnimeTitle(anime.title, fontSize: 13),
+                  const SizedBox(height: 2),
+                  _buildMediaTypeLabel(anime, compact: true), // 🆕
                   const SizedBox(height: 4),
                   Row(children: [
                     _buildQuickRating(anime),
@@ -1843,6 +1899,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildAnimeTitle(anime.title, fontSize: 11),
+                  const SizedBox(height: 2),
+                  _buildMediaTypeLabel(anime, compact: true), // 🆕
                   if (anime.rating > 0) ...[
                     const SizedBox(height: 2),
                     Row(children: [
@@ -1931,6 +1989,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           child: _buildAnimeTitle(anime.title,
                               fontSize: 18, lightText: true)),
                     ]),
+                    const SizedBox(height: 2),
+                    _buildMediaTypeLabel(anime), // 🆕
                     const SizedBox(height: 4),
                     if ((anime.studios ?? '').isNotEmpty) ...[
                       Text('🎬 ${anime.studios}',
@@ -2034,6 +2094,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildAnimeTitle(anime.title, fontSize: 13),
+                        const SizedBox(height: 2),
+                        _buildMediaTypeLabel(anime, compact: true), // 🆕
                         const SizedBox(height: 3),
                         _buildQuickRating(anime),
                         const SizedBox(height: 3),
@@ -2387,7 +2449,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           fontSize: 27, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 6),
                   Text(
-                      'كل أعمالك في مكان واحد • ${animes.length} أنمي',
+                      'كل أعمالك في مكان واحد • ${animes.length} أنمي'
+                      '${selectedMediaType != 'الكل' ? ' • $selectedMediaType' : ''}',
                       style: const TextStyle(color: Colors.white60)),
                   const SizedBox(height: 22),
                   Row(
@@ -2489,6 +2552,55 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             onSelected: (_) {
                               HapticFeedback.selectionClick();
                               setState(() => selectedType = type);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // 🆕 فلتر النوع (أنمي/مانغا)
+                  SizedBox(
+                    height: 42,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: ['الكل', 'أنمي', 'مانغا'].map((mt) {
+                        final selected = selectedMediaType == mt;
+                        final chipColor = mt == 'مانغا'
+                            ? Colors.orange
+                            : mt == 'أنمي'
+                                ? Colors.cyan
+                                : primaryColor;
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(
+                            avatar: mt == 'مانغا'
+                                ? Icon(Icons.menu_book,
+                                    size: 14,
+                                    color: selected
+                                        ? Colors.black
+                                        : Colors.orange)
+                                : mt == 'أنمي'
+                                    ? Icon(Icons.movie,
+                                        size: 14,
+                                        color: selected
+                                            ? Colors.black
+                                            : Colors.cyan)
+                                    : null,
+                            label: Text(mt),
+                            selected: selected,
+                            selectedColor: chipColor,
+                            backgroundColor: const Color(0xFF1B1F28),
+                            side: BorderSide(
+                                color: selected ? chipColor : Colors.white12),
+                            labelStyle: TextStyle(
+                                color:
+                                    selected ? Colors.black : Colors.white,
+                                fontWeight:
+                                    selected ? FontWeight.bold : null),
+                            onSelected: (_) {
+                              HapticFeedback.selectionClick();
+                              setState(() => selectedMediaType = mt);
                             },
                           ),
                         );
