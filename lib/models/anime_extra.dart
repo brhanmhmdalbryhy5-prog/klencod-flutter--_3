@@ -18,6 +18,7 @@ class RecommendationItem {
   final int malId;
   final String title;
   final String? imageUrl;
+  final String? imagePath; // 🆕 مسار محلي
   final String? bannerUrl;
   final String? format;
   final int? episodes;
@@ -30,14 +31,13 @@ class RecommendationItem {
   final String? status;
   final int? seasonYear;
   final String? studios;
-
-  // 🆕 الشخصيات
   final List<Map<String, dynamic>> characters;
 
   const RecommendationItem({
     required this.malId,
     required this.title,
     this.imageUrl,
+    this.imagePath, // 🆕
     this.bannerUrl,
     this.format,
     this.episodes,
@@ -50,7 +50,7 @@ class RecommendationItem {
     this.status,
     this.seasonYear,
     this.studios,
-    this.characters = const [], // 🆕
+    this.characters = const [],
   });
 
   bool get isManga => mediaType == 'MANGA';
@@ -60,6 +60,7 @@ class RecommendationItem {
         'malId': malId,
         'title': title,
         'imageUrl': imageUrl,
+        'imagePath': imagePath, // 🆕
         'bannerUrl': bannerUrl,
         'format': format,
         'episodes': episodes,
@@ -72,7 +73,7 @@ class RecommendationItem {
         'status': status,
         'seasonYear': seasonYear,
         'studios': studios,
-        'characters': characters, // 🆕
+        'characters': characters,
       };
 
   factory RecommendationItem.fromMap(Map<String, dynamic> map) =>
@@ -80,6 +81,7 @@ class RecommendationItem {
         malId: (map['malId'] as num?)?.toInt() ?? 0,
         title: map['title']?.toString() ?? '',
         imageUrl: map['imageUrl']?.toString(),
+        imagePath: map['imagePath']?.toString(), // 🆕
         bannerUrl: map['bannerUrl']?.toString(),
         format: map['format']?.toString(),
         episodes: (map['episodes'] as num?)?.toInt(),
@@ -95,7 +97,7 @@ class RecommendationItem {
         characters: (map['characters'] as List?)
                 ?.map((e) => Map<String, dynamic>.from(e))
                 .toList() ??
-            [], // 🆕
+            [],
       );
 }
 
@@ -133,6 +135,7 @@ class AiringItem {
   final int mediaId;
   final String title;
   final String? imageUrl;
+  final String? imagePath; // 🆕 مسار محلي
   final int episode;
   final DateTime airingAt;
 
@@ -140,6 +143,7 @@ class AiringItem {
     required this.mediaId,
     required this.title,
     this.imageUrl,
+    this.imagePath, // 🆕
     required this.episode,
     required this.airingAt,
   });
@@ -170,6 +174,7 @@ class AiringItem {
         'mediaId': mediaId,
         'title': title,
         'imageUrl': imageUrl,
+        'imagePath': imagePath, // 🆕
         'episode': episode,
         'airingAt': airingAt.millisecondsSinceEpoch,
       };
@@ -178,6 +183,7 @@ class AiringItem {
         mediaId: (map['mediaId'] as num?)?.toInt() ?? 0,
         title: map['title']?.toString() ?? '',
         imageUrl: map['imageUrl']?.toString(),
+        imagePath: map['imagePath']?.toString(), // 🆕
         episode: (map['episode'] as num?)?.toInt() ?? 0,
         airingAt: DateTime.fromMillisecondsSinceEpoch(
           (map['airingAt'] as num?)?.toInt() ?? 0,
