@@ -2644,6 +2644,148 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
+  // 🆕 بطاقة الموسم في وضع الشبكة
+  Widget _buildSubAnimeGridItem(Anime sub, Color primaryColor) {
+    final hasLocalImage = sub.imagePath != null &&
+        sub.imagePath!.isNotEmpty &&
+        File(sub.imagePath!).existsSync();
+    final isOriginal = sub.parentId == null;
+
+    List<String> subtitleParts = [];
+    if (isOriginal) {
+      subtitleParts.add('الأنمي الأصلي');
+    } else if (sub.partName != null) {
+      subtitleParts.add(sub.partName!);
+    }
+    if (sub.releaseYear != null) {
+      subtitleParts.add('${sub.releaseYear}');
+    }
+    if (sub.episodes > 0) {
+      subtitleParts.add('${sub.episodes} حلقة');
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isOriginal
+              ? primaryColor.withOpacity(0.5)
+              : Colors.white12,
+          width: isOriginal ? 2 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AnimeDetailsScreen(anime: sub),
+            ),
+          );
+          await _loadData();
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(11),
+                    ),
+                    child: hasLocalImage
+                        ? Image.file(File(sub.imagePath!),
+                            fit: BoxFit.cover)
+                        : Container(
+                            color: primaryColor.withOpacity(0.2),
+                            child: const Icon(
+                              Icons.playlist_play,
+                              color: Colors.white,
+                              size: 40,
+                            ),
+                          ),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Material(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => _deleteSubAnime(sub),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.delete_outline,
+                            size: 16,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (isOriginal)
+                    Positioned(
+                      top: 4,
+                      left: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: primaryColor,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'الأصلي',
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sub.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitleParts.join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = currentAnime.title.trim().isEmpty
@@ -2787,7 +2929,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     ),
                     label: Text(currentAnime.status),
                   ),
-                // 🆕 Chip النوع (اضغط للتغيير السريع)
+                // 🆕 Chip النوع
                 InkWell(
                   onTap: _showMediaTypeSelector,
                   borderRadius: BorderRadius.circular(20),
@@ -2926,7 +3068,28 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     fontSize: 12,
                   ),
                 )
+              else if (_isSeasonGridView)
+                // 🆕 عرض الشبكة
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: subAnimes.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: 0.72,
+                  ),
+                  itemBuilder: (context, index) {
+                    return _buildSubAnimeGridItem(
+                      subAnimes[index],
+                      primaryColor,
+                    );
+                  },
+                )
               else
+                // عرض القائمة (الافتراضي)
                 ...subAnimes.map((sub) {
                   final hasLocalImage =
                       sub.imagePath != null &&
@@ -3118,7 +3281,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             _buildScenes(),
             _buildRecommendationsSection(primaryColor),
 
-            // 🆕 قسم الفيديوهات المتعددة
             _buildVideosSection(),
 
             _section(
