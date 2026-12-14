@@ -19,8 +19,6 @@ class AnimeExtraService {
       DateTime.fromMillisecondsSinceEpoch(0);
   static const Duration _minRequestGap =
       Duration(milliseconds: 750);
-
-  // 🆕 قفل للطلبات المتزامنة
   static Future<void> _queue = Future.value();
 
   Future<Map<String, dynamic>?> _gql(
@@ -34,7 +32,6 @@ class AnimeExtraService {
     try {
       await previousQueue;
 
-      // انتظر حتى تمر 750ms من آخر طلب
       final elapsed = DateTime.now().difference(_lastRequest);
       if (elapsed < _minRequestGap) {
         await Future.delayed(_minRequestGap - elapsed);
@@ -139,7 +136,6 @@ class AnimeExtraService {
       final title =
           t?['english'] ?? t?['romaji'] ?? t?['native'] ?? '';
 
-      // 🆕 استوديوهات (أول واحد)
       String? studios;
       final studioNodes =
           m['studios']?['nodes'] as List? ?? [];
@@ -159,7 +155,6 @@ class AnimeExtraService {
             ? (m['averageScore'] as num).toDouble() / 10
             : null,
         genres: (m['genres'] as List?)?.join('، '),
-        // 🆕
         mediaType: m['type']?.toString() ?? 'ANIME',
         summary: (m['description'] ?? '')
             .toString()
@@ -174,7 +169,7 @@ class AnimeExtraService {
     return result;
   }
 
-  // 🆕 جلب تفاصيل كاملة لعنصر واحد (لصفحة المعاينة)
+  // 🆕 جلب تفاصيل كاملة مع الشخصيات (لصفحة المعاينة)
   Future<RecommendationItem?> fetchFullMediaDetails({
     required int idMal,
     required String type, // 'ANIME' أو 'MANGA'
@@ -197,6 +192,12 @@ class AnimeExtraService {
         seasonYear
         status
         studios { nodes { name } }
+        characters(sort: [ROLE, RELEVANCE], perPage: 10) {
+          nodes {
+            name { full }
+            image { large }
+          }
+        }
       }
     }''';
 
@@ -212,6 +213,20 @@ class AnimeExtraService {
     final studioNodes = m['studios']?['nodes'] as List? ?? [];
     if (studioNodes.isNotEmpty) {
       studios = studioNodes.first['name']?.toString();
+    }
+
+    // 🆕 استخراج الشخصيات
+    final characters = <Map<String, dynamic>>[];
+    final charNodes = m['characters']?['nodes'] as List? ?? [];
+    for (final c in charNodes) {
+      final charName = c['name']?['full']?.toString() ?? '';
+      final charImage = c['image']?['large']?.toString() ?? '';
+      if (charName.isNotEmpty) {
+        characters.add({
+          'name': charName,
+          'imageUrl': charImage,
+        });
+      }
     }
 
     return RecommendationItem(
@@ -235,6 +250,7 @@ class AnimeExtraService {
       status: m['status']?.toString(),
       seasonYear: (m['seasonYear'] as num?)?.toInt(),
       studios: studios,
+      characters: characters, // 🆕
     );
   }
 
@@ -310,10 +326,8 @@ class AnimeExtraService {
   Future<List<AiringItem>> fetchWeeklySchedule(
       {Set<int>? onlyMalIds}) async {
     final now = DateTime.now();
-    final monday =
-        now.subtract(Duration(days: now.weekday - 1));
-    final start =
-        DateTime(monday.year, monday.month, monday.day);
+    final monday = now.subtract(Duration(days: now.weekday - 1));
+    final start = DateTime(monday.year, monday.month, monday.day);
     final end = start.add(const Duration(days: 7));
 
     const q = r'''
