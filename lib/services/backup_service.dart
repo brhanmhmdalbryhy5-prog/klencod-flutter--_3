@@ -15,18 +15,12 @@ import '../models/anime_news.dart';
 import 'anime_news_service.dart';
 import 'storage_service.dart';
 
-// ══════════════════════════════════════════════════════════════
-// استثناء الإلغاء
-// ══════════════════════════════════════════════════════════════
 class _BackupCancelledException implements Exception {
   const _BackupCancelledException();
   @override
   String toString() => 'تم إلغاء العملية.';
 }
 
-// ══════════════════════════════════════════════════════════════
-// فئة التقدم
-// ══════════════════════════════════════════════════════════════
 class BackupProgress {
   final int currentFile;
   final int totalFiles;
@@ -99,15 +93,11 @@ class BackupProgress {
   }
 }
 
-// ══════════════════════════════════════════════════════════════
-// الخدمة الرئيسية
-// ══════════════════════════════════════════════════════════════
 class BackupService {
   static const String characterPrefix = 'anime_character_image_';
   static const String _newsPrefsKey = 'anime_news_data';
   static const String _newsLastFetchKey = 'anime_news_last_fetch';
 
-  // 🆕 قائمة المفاتيح التي تُحفظ في النسخة الاحتياطية
   static const List<String> _backupPrefsKeys = [
     // المظهر والألوان
     'isDarkMode',
@@ -117,7 +107,7 @@ class BackupService {
     'title_color',
     // التحديث
     'auto_fetch_enabled',
-    // استمر في المشاهدة (يشمل الأنميات المختارة)
+    // استمر في المشاهدة
     'continue_layout',
     'continue_limit',
     'continue_sort',
@@ -142,6 +132,9 @@ class BackupService {
     'manga_hair_style',
     // أخبار الأنمي
     'anime_news_source',
+    // 🆕 جدول الحلقات الأسبوعي
+    'weekly_schedule_cache',
+    'weekly_schedule_cache_time',
   ];
 
   final ValueNotifier<BackupProgress?> progress = ValueNotifier(null);
@@ -165,9 +158,7 @@ class BackupService {
     }
   }
 
-  void _resetCancel() {
-    _cancelRequested = false;
-  }
+  void _resetCancel() => _cancelRequested = false;
 
   void _checkCancelled() {
     if (_cancelRequested) {
@@ -175,8 +166,17 @@ class BackupService {
     }
   }
 
+  // 🆕 مساعد: استرجاع كل مسارات الفيديو (يشمل videoPath القديم)
+  List<String> _effectiveVideoPaths(Anime anime) {
+    if (anime.videoPaths.isNotEmpty) return anime.videoPaths;
+    if (anime.videoPath != null && anime.videoPath!.isNotEmpty) {
+      return [anime.videoPath!];
+    }
+    return <String>[];
+  }
+
   // ══════════════════════════════════════════════════════════════
-  // 1️⃣ الإنشاء الكامل (يشمل كل شيء)
+  // 1️⃣ الإنشاء الكامل
   // ══════════════════════════════════════════════════════════════
   Future<String> createBackup() async {
     final tempDir = await getTemporaryDirectory();
@@ -209,11 +209,10 @@ class BackupService {
       final appDir = await getApplicationDocumentsDirectory();
       final memDir = Directory('${appDir.path}/anime_memory_photos');
 
-      // الأخبار
       final news = await AnimeNewsService().loadNews();
       final newsDir = Directory('${appDir.path}/anime_news_images');
 
-      // ═══ احسب الحجم الإجمالي + عدد الملفات ═══
+      // ═══ حساب الحجم الإجمالي ═══
       _totalBytes = 0;
       _totalFiles = 0;
 
@@ -229,10 +228,12 @@ class BackupService {
           _totalBytes += await File(anime.backImagePath!).length();
           _totalFiles++;
         }
-        if (anime.videoPath != null &&
-            File(anime.videoPath!).existsSync()) {
-          _totalBytes += await File(anime.videoPath!).length();
-          _totalFiles++;
+        // 🆕 كل الفيديوهات
+        for (final vp in _effectiveVideoPaths(anime)) {
+          if (vp.isNotEmpty && File(vp).existsSync()) {
+            _totalBytes += await File(vp).length();
+            _totalFiles++;
+          }
         }
         for (final c in anime.characters) {
           final p = c['imagePath'] as String?;
@@ -275,7 +276,6 @@ class BackupService {
         }
       }
 
-      // +2 لـ metadata + animes، +1 للأخبار
       _totalFiles += 2;
       if (news.isNotEmpty) _totalFiles += 1;
 
@@ -343,17 +343,31 @@ class BackupService {
           item['backImagePath'] = null;
         }
 
-        if (anime.videoPath != null &&
-            anime.videoPath!.isNotEmpty &&
-            File(anime.videoPath!).existsSync()) {
-          final asset = 'videos/video_$i.${_extension(anime.videoPath!)}';
-          await addFile(
-              File(anime.videoPath!), asset, '${anime.title} — فيديو');
-          videoAssets[anime.id] = asset;
-          item['videoPath'] = 'backup://$asset';
+        // 🆕 فيديوهات متعددة
+        final updatedVideoPaths = <String>[];
+        final effectivePaths = _effectiveVideoPaths(anime);
+        for (var j = 0; j < effectivePaths.length; j++) {
+          final p = effectivePaths[j];
+          if (p.isNotEmpty && File(p).existsSync()) {
+            final asset =
+                'videos/video_${i}_$j.${_extension(p)}';
+            await addFile(File(p), asset,
+                '${anime.title} — فيديو ${j + 1}');
+            updatedVideoPaths.add('backup://$asset');
+            // مفتاح مركب للفيديوهات المتعددة
+            videoAssets['${anime.id}_$j'] = asset;
+          }
+        }
+
+        // ✅ للتوافقية القديمة: نحفظ أول فيديو تحت مفتاح anime.id أيضاً
+        if (updatedVideoPaths.isNotEmpty) {
+          item['videoPath'] = updatedVideoPaths.first;
+          videoAssets[anime.id] =
+              updatedVideoPaths.first.replaceFirst('backup://', '');
         } else {
           item['videoPath'] = null;
         }
+        item['videoPaths'] = updatedVideoPaths;
 
         final updatedChars = <Map<String, dynamic>>[];
         for (var j = 0; j < anime.characters.length; j++) {
@@ -409,7 +423,6 @@ class BackupService {
         }
       }
 
-      // الأخبار: صور + JSON
       if (news.isNotEmpty) {
         final newsAssets = <String, String>{};
 
@@ -449,7 +462,6 @@ class BackupService {
         try { await newsFile.delete(); } catch (_) {}
       }
 
-      // 🆕 جمع كل الإعدادات
       final appSettings = <String, dynamic>{};
       for (final key in _backupPrefsKeys) {
         final value = prefs.get(key);
@@ -458,17 +470,16 @@ class BackupService {
         }
       }
 
-      // JSON
       final metadata = {
         'format': 'anime_memory_backup',
-        'version': 10, // 🆕 رُفع من 9 → 10
+        'version': 11, // 🆕 10 → 11
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
         'characterAssets': characterAssets,
         'videoAssets': videoAssets,
         'includesNews': news.isNotEmpty,
-        'appSettings': appSettings, // 🆕 الإعدادات
+        'appSettings': appSettings,
       };
       final metaFile = File('${tempDir.path}/metadata_$ts.json');
       await metaFile.writeAsString(jsonEncode(metadata));
@@ -686,13 +697,14 @@ class BackupService {
         }
         item['characters'] = updatedChars;
 
+        // 🆕 النسخة الخفيفة لا تحفظ فيديوهات
         item['videoPath'] = null;
+        item['videoPaths'] = <String>[]; // 🆕
         item['scenes'] = <Map<String, dynamic>>[];
 
         animeJson.add(item);
       }
 
-      // 🆕 جمع الإعدادات أيضاً
       final appSettings = <String, dynamic>{};
       for (final key in _backupPrefsKeys) {
         final value = prefs.get(key);
@@ -703,11 +715,11 @@ class BackupService {
 
       final metadata = {
         'format': 'anime_memory_lite_backup',
-        'version': 2, // 🆕 رُفع من 1 → 2
+        'version': 3, // 🆕 2 → 3
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
-        'appSettings': appSettings, // 🆕
+        'appSettings': appSettings,
       };
 
       final metaFile = File('${tempDir.path}/lite_meta_$ts.json');
@@ -781,7 +793,7 @@ class BackupService {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 3️⃣ الاستعادة الكاملة (تشمل الإعدادات)
+  // 3️⃣ الاستعادة الكاملة
   // ══════════════════════════════════════════════════════════════
   Future<String> restoreBackup() async {
     final createdFiles = <File>[];
@@ -962,9 +974,31 @@ class BackupService {
         if (bc is String && restoredPaths.containsKey(bc)) {
           anime.backImagePath = restoredPaths[bc];
         }
-        final v = videoAssets[anime.id];
-        if (v is String && restoredPaths.containsKey(v)) {
-          anime.videoPath = restoredPaths[v];
+
+        // 🆕 استعادة الفيديوهات المتعددة
+        final restoredVideoPaths = <String>[];
+        for (int j = 0; j < 100; j++) {
+          final asset = videoAssets['${anime.id}_$j'];
+          if (asset is String && restoredPaths.containsKey(asset)) {
+            restoredVideoPaths.add(restoredPaths[asset]!);
+          } else {
+            break;
+          }
+        }
+
+        if (restoredVideoPaths.isNotEmpty) {
+          anime.videoPaths = restoredVideoPaths;
+          anime.videoPath = restoredVideoPaths.first;
+        } else {
+          // ✅ للتوافقية القديمة: فيديو واحد
+          final v = videoAssets[anime.id];
+          if (v is String && restoredPaths.containsKey(v)) {
+            anime.videoPath = restoredPaths[v];
+            anime.videoPaths = [anime.videoPath!];
+          } else {
+            anime.videoPath = null;
+            anime.videoPaths = [];
+          }
         }
 
         for (final ch in anime.characters) {
@@ -1004,7 +1038,6 @@ class BackupService {
         if (p != null) await prefs.setString(entry.key, p);
       }
 
-      // استعادة الأخبار
       int restoredNewsCount = 0;
       if (newsList != null && newsList.isNotEmpty) {
         final restoredNews = <AnimeNews>[];
@@ -1037,7 +1070,6 @@ class BackupService {
         }
       }
 
-      // 🆕 استعادة الإعدادات
       int restoredSettingsCount = 0;
       final appSettings = metadata['appSettings'];
       if (appSettings is Map) {
@@ -1075,13 +1107,11 @@ class BackupService {
         resultPath: null,
       );
 
-      final newsMsg = restoredNewsCount > 0
-          ? ' + $restoredNewsCount خبر'
-          : '';
+      final newsMsg = restoredNewsCount > 0 ? ' + $restoredNewsCount خبر' : '';
       final settingsMsg = restoredSettingsCount > 0
           ? ' + $restoredSettingsCount إعداد'
           : '';
-      return '✅ تمت استعادة ${animes.length} أنمي$newsMsg$settingsMsg بنجاح.';
+      return '✅ تمت استعادة ${animes.length} عمل$newsMsg$settingsMsg بنجاح.';
     } catch (e) {
       await _cleanup(createdFiles);
       final msg = e is _BackupCancelledException
@@ -1259,7 +1289,6 @@ class BackupService {
         return 'تعذر حفظ البيانات.';
       }
 
-      // 🆕 استعادة الإعدادات أيضاً
       final prefs = await SharedPreferences.getInstance();
       int restoredSettingsCount = 0;
       final appSettings = metadata['appSettings'];
@@ -1306,9 +1335,6 @@ class BackupService {
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // اختيار مكان الحفظ
-  // ══════════════════════════════════════════════════════════════
   Future<String?> _saveFileWithUserChoice(
       String tempPath, String fileName) async {
     try {
@@ -1352,9 +1378,6 @@ class BackupService {
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // Helpers
-  // ══════════════════════════════════════════════════════════════
   String _formatBytes(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
