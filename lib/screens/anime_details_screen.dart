@@ -24,7 +24,6 @@ import '../services/anime_api_service.dart';
 import '../services/anime_extra_service.dart';
 import '../services/mal_stats_service.dart';
 import '../services/storage_service.dart';
-import '../services/video_compression_service.dart';
 import '../widgets/mal_stats_card.dart';
 import 'trailer_screen.dart';
 
@@ -67,8 +66,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   List<RecommendationItem> _recommendations = [];
   bool _loadingRecs = true;
 
-  VideoPlayerController? _videoController;
-  ChewieController? _chewieController;
+  // 🆕 فيديوهات متعددة (لكل مسار → كونترولر)
+  final Map<String, VideoPlayerController> _videoControllers = {};
+  final Map<String, ChewieController> _chewieControllers = {};
 
   String get preferenceKey =>
       'anime_character_image${currentAnime.id}';
@@ -141,9 +141,11 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       _loading = false;
     });
 
-    if (currentAnime.videoPath != null &&
-        File(currentAnime.videoPath!).existsSync()) {
-      _initializeVideo(currentAnime.videoPath!);
+    // 🆕 تهيئة كل الفيديوهات
+    for (final videoPath in currentAnime.videoPaths) {
+      if (File(videoPath).existsSync()) {
+        _initializeVideo(videoPath);
+      }
     }
 
     _loadRecommendations();
@@ -182,8 +184,14 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
   void dispose() {
     _rotationController.dispose();
     _scrollController.dispose();
-    _videoController?.dispose();
-    _chewieController?.dispose();
+    for (final c in _chewieControllers.values) {
+      c.dispose();
+    }
+    for (final c in _videoControllers.values) {
+      c.dispose();
+    }
+    _chewieControllers.clear();
+    _videoControllers.clear();
     super.dispose();
   }
 
@@ -199,30 +207,171 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
-  // اسم مساعد للتوافق مع الاستدعاءات الموجودة في الملف.
   Future<bool> _hasInternet() => hasInternet();
 
+  // 🆕 تهيئة فيديو واحد
   void _initializeVideo(String path) {
-    _videoController?.dispose();
-    _chewieController?.dispose();
+    if (_videoControllers.containsKey(path)) return;
 
-    _videoController = VideoPlayerController.file(File(path))
-      ..initialize().then((_) {
-        if (!mounted || _videoController == null) return;
+    final controller = VideoPlayerController.file(File(path));
+    _videoControllers[path] = controller;
 
-        _chewieController = ChewieController(
-          videoPlayerController: _videoController!,
-          autoPlay: false,
-          looping: false,
-          aspectRatio: _videoController!.value.aspectRatio,
-        );
+    controller.initialize().then((_) {
+      if (!mounted) return;
 
-        if (mounted) {
-          setState(() {});
-        }
-      }).catchError((error) {
-        debugPrint('Video initialization error: $error');
+      _chewieControllers[path] = ChewieController(
+        videoPlayerController: controller,
+        autoPlay: false,
+        looping: false,
+        aspectRatio: controller.value.aspectRatio,
+      );
+
+      if (mounted) setState(() {});
+    }).catchError((error) {
+      debugPrint('Video initialization error ($path): $error');
+    });
+  }
+
+  // 🆕 إضافة فيديو (بدون ضغط)
+  Future<void> _pickVideo() async {
+    HapticFeedback.lightImpact();
+
+    try {
+      final picked =
+          await _picker.pickVideo(source: ImageSource.gallery);
+
+      if (picked == null) return;
+
+      // حفظ الفيديو مباشرة (بدون ضغط)
+      final directory = await getApplicationDocumentsDirectory();
+      final folder = Directory('${directory.path}/anime_videos');
+
+      if (!await folder.exists()) {
+        await folder.create(recursive: true);
+      }
+
+      final destination =
+          '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.mp4';
+
+      final savedFile = await File(picked.path).copy(destination);
+
+      // إضافة إلى القائمة
+      final allAnimes = await storage.loadAnimes();
+      final index =
+          allAnimes.indexWhere((a) => a.id == currentAnime.id);
+
+      if (index == -1) return;
+
+      final updatedList = [
+        ...allAnimes[index].videoPaths,
+        savedFile.path,
+      ];
+
+      allAnimes[index].videoPaths = updatedList;
+      // للتوافق مع الكود القديم
+      allAnimes[index].videoPath =
+          updatedList.isNotEmpty ? updatedList.first : null;
+
+      await storage.saveAnimes(allAnimes);
+
+      if (!mounted) return;
+
+      setState(() {
+        currentAnime.videoPaths = updatedList;
+        currentAnime.videoPath =
+            updatedList.isNotEmpty ? updatedList.first : null;
       });
+
+      _initializeVideo(savedFile.path);
+
+      AppEvents.fire('anime_edited');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ تم إضافة الفيديو'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر اختيار الفيديو: $e')),
+        );
+      }
+    }
+  }
+
+  // 🆕 حذف فيديو
+  Future<void> _deleteVideo(String path, int index) async {
+    HapticFeedback.mediumImpact();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('حذف الفيديو؟'),
+        content: Text(
+          'هل تريد حذف الفيديو رقم ${index + 1}؟\n'
+          'لا يمكن التراجع عن هذه العملية.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    // حذف الملف من التخزين
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+
+    // التخلص من الكونترولر
+    _chewieControllers[path]?.dispose();
+    _chewieControllers.remove(path);
+    _videoControllers[path]?.dispose();
+    _videoControllers.remove(path);
+
+    // تحديث قائمة الأنمي
+    final allAnimes = await storage.loadAnimes();
+    final idx =
+        allAnimes.indexWhere((a) => a.id == currentAnime.id);
+
+    if (idx == -1) return;
+
+    final updatedList =
+        List<String>.from(allAnimes[idx].videoPaths)..removeAt(index);
+
+    allAnimes[idx].videoPaths = updatedList;
+    allAnimes[idx].videoPath =
+        updatedList.isNotEmpty ? updatedList.first : null;
+
+    await storage.saveAnimes(allAnimes);
+
+    if (!mounted) return;
+
+    setState(() {
+      currentAnime.videoPaths = updatedList;
+      currentAnime.videoPath =
+          updatedList.isNotEmpty ? updatedList.first : null;
+    });
+
+    AppEvents.fire('anime_edited');
   }
 
   // إحصائيات MAL
@@ -320,7 +469,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // فتح الإعلان
   void openTrailer() {
     Navigator.push(
       context,
@@ -330,160 +478,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // اسم مساعد للتوافق مع الزر.
   void _openTrailer() => openTrailer();
 
-  // فيديو
-  Future<void> _pickVideo() async {
-    HapticFeedback.lightImpact();
-
-    try {
-      final picked =
-          await _picker.pickVideo(source: ImageSource.gallery);
-
-      if (picked == null) return;
-
-      final progressNotifier = ValueNotifier<double>(0.0);
-      bool dialogClosed = false;
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AlertDialog(
-            backgroundColor: panel,
-            content: ValueListenableBuilder<double>(
-              valueListenable: progressNotifier,
-              builder: (context, value, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.compress,
-                    size: 50,
-                    color: Colors.purpleAccent,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'جاري ضغط الفيديو...',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: value,
-                      minHeight: 10,
-                      backgroundColor: Colors.white12,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        primaryColorNotifier.value,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
-
-      final compressedFile =
-          await VideoCompressionService().compressVideo(
-        File(picked.path),
-        onProgress: (p) {
-          if (!dialogClosed) {
-            progressNotifier.value = p;
-          }
-        },
-      );
-
-      dialogClosed = true;
-
-      await Future.delayed(
-        const Duration(milliseconds: 300),
-      );
-
-      if (mounted) Navigator.pop(context);
-
-      File fileToSave = compressedFile ?? File(picked.path);
-      final originalSize = await File(picked.path).length();
-
-      final directory = await getApplicationDocumentsDirectory();
-      final folder = Directory(
-        '${directory.path}/anime_videos',
-      );
-
-      if (!await folder.exists()) {
-        await folder.create(recursive: true);
-      }
-
-      final destination =
-          '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.mp4';
-
-      final savedFile = await fileToSave.copy(destination);
-
-      final allAnimes = await storage.loadAnimes();
-      final index =
-          allAnimes.indexWhere((a) => a.id == currentAnime.id);
-
-      if (index != -1) {
-        final oldPath = allAnimes[index].videoPath;
-
-        if (oldPath != null &&
-            oldPath.isNotEmpty &&
-            oldPath != savedFile.path) {
-          try {
-            final oldFile = File(oldPath);
-            if (await oldFile.exists()) {
-              await oldFile.delete();
-            }
-          } catch (_) {}
-        }
-
-        allAnimes[index].videoPath = savedFile.path;
-        await storage.saveAnimes(allAnimes);
-
-        if (!mounted) return;
-
-        setState(() {
-          currentAnime.videoPath = savedFile.path;
-        });
-
-        _initializeVideo(savedFile.path);
-
-        AppEvents.fire('anime_edited');
-
-        if (mounted) {
-          final newSize = await savedFile.length();
-
-          if (newSize < originalSize) {
-            final savings =
-                ((1 - newSize / originalSize) * 100)
-                    .toStringAsFixed(1);
-
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('✅ تم حفظ الفيديو (ضُغط $savings%)'),
-                backgroundColor: Colors.green,
-              ),
-            );
-          }
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('تعذر اختيار الفيديو: $e'),
-          ),
-        );
-      }
-    }
-  }
-
-  // صور
   void showImageZoom() {
     HapticFeedback.lightImpact();
 
@@ -587,7 +583,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     showSceneZoom(imagePath, imageUrl);
   }
 
-  // تعديل البيانات
   Future<void> _editAnimeDetails() async {
     HapticFeedback.lightImpact();
 
@@ -615,6 +610,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     double rating = currentAnime.rating;
     String? newImagePath = currentAnime.imagePath;
     String? newBackImagePath = currentAnime.backImagePath;
+    String selectedMediaType = currentAnime.mediaType;
 
     final result = await showDialog<bool>(
       context: context,
@@ -708,6 +704,40 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                       decoration: const InputDecoration(
                         labelText: 'الاسم',
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    // 🆕 النوع (أنمي/مانغا)
+                    DropdownButtonFormField<String>(
+                      value: selectedMediaType,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'النوع (أنمي / مانغا)',
+                        prefixIcon: Icon(Icons.category),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'anime',
+                          child: Row(children: [
+                            Icon(Icons.movie,
+                                size: 16, color: Colors.cyan),
+                            SizedBox(width: 8),
+                            Text('🎬 أنمي'),
+                          ]),
+                        ),
+                        DropdownMenuItem(
+                          value: 'manga',
+                          child: Row(children: [
+                            Icon(Icons.menu_book,
+                                size: 16, color: Colors.orange),
+                            SizedBox(width: 8),
+                            Text('📖 مانغا'),
+                          ]),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        setDialogState(
+                            () => selectedMediaType = v ?? 'anime');
+                      },
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -805,7 +835,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
               int.tryParse(watchedController.text) ?? 0
           ..rating = rating
           ..imagePath = newImagePath
-          ..backImagePath = newBackImagePath;
+          ..backImagePath = newBackImagePath
+          ..mediaType = selectedMediaType;
 
         await storage.saveAnimes(allAnimes);
         await _loadData();
@@ -868,7 +899,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     AppEvents.fire('anime_deleted');
   }
 
-  // جلب الغلاف
   Future<void> _fetchMainImageOnly() async {
     if (currentAnime.title.trim().isEmpty) return;
 
@@ -990,7 +1020,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
-  // بطاقة المشاركة
   Future<void> shareCardImage() async {
     HapticFeedback.mediumImpact();
 
@@ -1373,10 +1402,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // اسم مساعد للتوافق مع زر المشاركة.
   Future<void> _shareCardImage() => shareCardImage();
 
-  // زيادة حلقة
   Future<void> _incrementWatchedEpisode() async {
     HapticFeedback.lightImpact();
 
@@ -1421,7 +1448,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       }
     }
   }
-  // جلب البيانات والمواسم
+
   Future<void> _fetchDataManually() async {
     if (currentAnime.title.trim().isEmpty) return;
 
@@ -1611,6 +1638,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                 [],
             format: sub['format'],
             idMal: sub['idMal'],
+            mediaType: currentAnime.mediaType,
           );
 
           allAnimes.add(newSub);
@@ -1664,6 +1692,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                 title: currentAnime.title,
                 partName: controller.text.trim(),
                 parentId: currentAnime.id,
+                mediaType: currentAnime.mediaType,
               );
 
               final allAnimes = await storage.loadAnimes();
@@ -1687,7 +1716,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // Sections
   Widget _section(
     String title,
     String value,
@@ -1748,7 +1776,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // قسم التوصيات
   Widget _buildRecommendationsSection(
     Color primaryColor,
   ) {
@@ -1860,7 +1887,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // شخصيات
   Widget _buildCharacters() {
     if (currentAnime.characters.isEmpty) {
       return const SizedBox.shrink();
@@ -1972,7 +1998,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // مشاهد
   Widget _buildScenes() {
     final primaryColor = primaryColorNotifier.value;
     final scenes = currentAnime.scenes;
@@ -2230,10 +2255,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
-  // اسم مساعد للتوافق مع استدعاء الحذف.
   Future<void> _deleteScene(int index) => deleteScene(index);
 
-  // 3D Cover
   Widget _coverCard(
     String? path, {
     required bool isFront,
@@ -2331,7 +2354,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                           BoxShadow(
                             color: Colors.black.withOpacity(0.7),
                             blurRadius: 25,
-                            spread: 5,
+                            spreadRadius: 5,
                           ),
                         ],
                         color: Colors.black87,
@@ -2370,7 +2393,142 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
-  // Build
+  // 🆕 قسم الفيديوهات المتعددة
+  Widget _buildVideosSection() {
+    final videos = currentAnime.videoPaths;
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.video_library, color: Colors.cyan),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  videos.isEmpty
+                      ? 'تذكارات فيديو'
+                      : 'تذكارات فيديو (${videos.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'إضافة فيديو',
+                icon: const Icon(
+                  Icons.video_call,
+                  color: Colors.cyan,
+                ),
+                onPressed: _pickVideo,
+              ),
+            ],
+          ),
+          if (videos.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: Text(
+                  'لا يوجد فيديو مضاف. اضغط على الأيقونة لإضافة فيديو من المعرض.',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 12,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else
+            ...videos.asMap().entries.map((entry) {
+              return _buildVideoItem(entry.value, entry.key);
+            }),
+        ],
+      ),
+    );
+  }
+
+  // 🆕 عنصر فيديو واحد
+  Widget _buildVideoItem(String path, int index) {
+    final chewie = _chewieControllers[path];
+    final isReady = chewie != null &&
+        chewie.videoPlayerController.value.isInitialized;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 0),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.cyan.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'فيديو ${index + 1}',
+                    style: const TextStyle(
+                      color: Colors.cyan,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'حذف',
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                    size: 20,
+                  ),
+                  onPressed: () => _deleteVideo(path, index),
+                ),
+              ],
+            ),
+          ),
+          if (isReady)
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(12),
+              ),
+              child: AspectRatio(
+                aspectRatio:
+                    chewie.videoPlayerController.value.aspectRatio,
+                child: Chewie(controller: chewie),
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = currentAnime.title.trim().isEmpty
@@ -2400,6 +2558,11 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     final sectionTitle = isOriginalAnime
         ? 'المواسم والأفلام المرتبطة'
         : 'الأجزاء الأخرى من السلسلة';
+
+    final isManga = currentAnime.mediaType == 'manga';
+    final mediaColor = isManga ? Colors.orange : Colors.cyan;
+    final mediaLabel = isManga ? 'مانغا' : 'أنمي';
+    final mediaIcon = isManga ? Icons.menu_book : Icons.movie;
 
     return Scaffold(
       backgroundColor: background,
@@ -2501,6 +2664,32 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                     ),
                     label: Text(currentAnime.status),
                   ),
+                // 🆕 Chip النوع
+                InkWell(
+                  onTap: () async {
+                    await _editAnimeDetails();
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Chip(
+                    avatar: Icon(
+                      mediaIcon,
+                      size: 16,
+                      color: mediaColor,
+                    ),
+                    label: Text(
+                      mediaLabel,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: mediaColor,
+                      ),
+                    ),
+                    backgroundColor:
+                        mediaColor.withOpacity(0.15),
+                    side: BorderSide(
+                      color: mediaColor.withOpacity(0.5),
+                    ),
+                  ),
+                ),
                 if (currentAnime.releaseYear != null)
                   Chip(
                     avatar: const Icon(
@@ -2798,65 +2987,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             _buildScenes(),
             _buildRecommendationsSection(primaryColor),
 
-            Container(
-              padding: const EdgeInsets.all(15),
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'تذكار فيديو',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.video_call,
-                          color: Colors.cyan,
-                        ),
-                        onPressed: _pickVideo,
-                      ),
-                    ],
-                  ),
-                  if (_chewieController != null &&
-                      _chewieController!
-                          .videoPlayerController
-                          .value
-                          .isInitialized)
-                    AspectRatio(
-                      aspectRatio: _chewieController!
-                          .videoPlayerController
-                          .value
-                          .aspectRatio,
-                      child: Chewie(
-                        controller: _chewieController!,
-                      ),
-                    )
-                  else
-                    const Center(
-                      child: Text(
-                        'لا يوجد فيديو مضاف. اضغط على الأيقونة لإضافة فيديو من المعرض.',
-                        style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 12,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            // 🆕 قسم الفيديوهات المتعددة (بدلاً من القديم)
+            _buildVideosSection(),
 
             _section(
               'ملخص القصة',
