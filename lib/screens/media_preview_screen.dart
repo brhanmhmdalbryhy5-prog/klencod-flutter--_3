@@ -39,7 +39,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   bool _inWatchlist = false;
   bool _addingToLibrary = false;
   bool _addingToWatchlist = false;
-  final Set<String> _failedCharImages = {};
 
   @override
   void initState() {
@@ -131,7 +130,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
       animes.add(newAnime);
       await StorageService().saveAnimes(animes);
 
-      // 🆕 إلغاء التأشيرة إذا كانت موجودة
+      // إلغاء التأشيرة إذا كانت موجودة
       try {
         await MarkedAnimeService().unmarkAnime(item.malId);
       } catch (_) {}
@@ -721,16 +720,20 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     );
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 إصلاح: استخدام CachedNetworkImage widget بدلاً من Provider
+  // ══════════════════════════════════════════════════════════════
   Widget _buildCharacterCard(Map<String, dynamic> char, Color mediaColor) {
     final name = char['name']?.toString() ?? '';
     final imageUrl = char['imageUrl']?.toString() ?? '';
-    final hasFailed = _failedCharImages.contains(imageUrl);
 
     return Padding(
       padding: const EdgeInsets.only(left: 10),
       child: Column(
         children: [
           Container(
+            width: 80,
+            height: 80,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               boxShadow: [
@@ -741,22 +744,34 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 ),
               ],
             ),
-            child: CircleAvatar(
-              radius: 40,
-              backgroundColor: Colors.white10,
-              backgroundImage: imageUrl.isNotEmpty && !hasFailed
-                  ? CachedNetworkImageProvider(
-                      imageUrl,
-                      onError: (_, __) {
-                        if (mounted) {
-                          setState(() => _failedCharImages.add(imageUrl));
-                        }
-                      },
+            child: ClipOval(
+              child: imageUrl.isNotEmpty
+                  ? CachedNetworkImage(
+                      imageUrl: imageUrl,
+                      width: 80,
+                      height: 80,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => Container(
+                        color: Colors.white10,
+                        child: const Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      ),
+                      errorWidget: (_, __, ___) => Container(
+                        color: Colors.white10,
+                        child: const Icon(Icons.person,
+                            color: Colors.white54, size: 30),
+                      ),
                     )
-                  : null,
-              child: imageUrl.isEmpty || hasFailed
-                  ? const Icon(Icons.person, color: Colors.white54, size: 30)
-                  : null,
+                  : Container(
+                      color: Colors.white10,
+                      child: const Icon(Icons.person,
+                          color: Colors.white54, size: 30),
+                    ),
             ),
           ),
           const SizedBox(height: 6),
