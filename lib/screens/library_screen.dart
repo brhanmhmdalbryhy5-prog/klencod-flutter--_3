@@ -41,11 +41,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final Set<String> _selectedAnimeIds = {};
   bool _cinematicEnabled = false;
 
+  // 🆕 فقط هذا الحقل (الباقي انتقل إلى ValueNotifiers داخل الدالة)
   bool _fetchingAllRecs = false;
-  int _recsFetchProgress = 0;
-  int _recsFetchTotal = 0;
-  String _currentRecFetchTitle = '';
-  bool _recCancelRequested = false;
 
   StreamSubscription? _eventSub;
 
@@ -178,6 +175,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 جلب التوصيات للجميع بـ ValueNotifier (Progress حي)
+  // ══════════════════════════════════════════════════════════════
   Future<void> _fetchAllRecommendations() async {
     if (_fetchingAllRecs) return;
     HapticFeedback.lightImpact();
@@ -190,7 +190,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (missing.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✅ كل الأعمال لديها توصيات محفوظة'), backgroundColor: Colors.green),
+          const SnackBar(
+            content: Text('✅ كل الأعمال لديها توصيات محفوظة'),
+            backgroundColor: Colors.green,
+          ),
         );
       }
       return;
@@ -210,19 +213,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
           SizedBox(width: 8),
           Text('تحميل التوصيات للجميع'),
         ]),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('سيتم جلب التوصيات لـ ${missing.length} عمل.'),
-          const SizedBox(height: 10),
-          Text('⏱️ الوقت المتوقع: $estimateText', style: const TextStyle(color: Colors.white70)),
-          const SizedBox(height: 6),
-          const Text('💾 سيتم حفظ كل توصية محلياً بعد نجاحها', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 6),
-          const Text('⚠️ يمكنك الإلغاء في أي وقت', style: TextStyle(color: Colors.orange, fontSize: 12)),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('سيتم جلب التوصيات لـ ${missing.length} عمل.'),
+            const SizedBox(height: 10),
+            Text('⏱️ الوقت المتوقع: $estimateText',
+                style: const TextStyle(color: Colors.white70)),
+            const SizedBox(height: 6),
+            const Text('💾 سيتم حفظ كل توصية محلياً بعد نجاحها',
+                style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 6),
+            const Text('⚠️ يمكنك الإلغاء في أي وقت',
+                style: TextStyle(color: Colors.orange, fontSize: 12)),
+          ],
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: primaryColorNotifier.value),
+            style: FilledButton.styleFrom(
+                backgroundColor: primaryColorNotifier.value),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('ابدأ التحميل'),
           ),
@@ -232,53 +245,79 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (confirm != true) return;
 
-    setState(() {
-      _fetchingAllRecs = true;
-      _recsFetchProgress = 0;
-      _recsFetchTotal = missing.length;
-      _currentRecFetchTitle = '';
-      _recCancelRequested = false;
-    });
+    // 🆕 ValueNotifiers للـ progress الحيّ
+    final progressNotifier = ValueNotifier<int>(0);
+    final totalNotifier = ValueNotifier<int>(missing.length);
+    final titleNotifier = ValueNotifier<String>('');
+    final cancelNotifier = ValueNotifier<bool>(false);
+
+    setState(() => _fetchingAllRecs = true);
 
     if (!mounted) return;
     showDialog(
-      context: context, barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1B1F28),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F28),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             const Icon(Icons.recommend, size: 50, color: Colors.cyan),
             const SizedBox(height: 16),
-            const Text('جاري جلب التوصيات...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const Text('جاري جلب التوصيات...',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 12),
-            Text(_currentRecFetchTitle.isEmpty ? 'جاري التحضير...' : _currentRecFetchTitle,
-              style: const TextStyle(color: Colors.white60, fontSize: 12),
-              maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            ClipRRect(borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: _recsFetchTotal > 0 ? _recsFetchProgress / _recsFetchTotal : 0,
-                minHeight: 10, backgroundColor: Colors.white12,
-                valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value),
+            ValueListenableBuilder<String>(
+              valueListenable: titleNotifier,
+              builder: (_, title, __) => Text(
+                title.isEmpty ? 'جاري التحضير...' : title,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
               ),
             ),
-            const SizedBox(height: 8),
-            Text('$_recsFetchProgress / $_recsFetchTotal',
-              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 12),
+            ValueListenableBuilder<int>(
+              valueListenable: progressNotifier,
+              builder: (_, progress, __) => Column(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: totalNotifier.value > 0
+                          ? progress / totalNotifier.value
+                          : 0,
+                      minHeight: 10,
+                      backgroundColor: Colors.white12,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                          primaryColorNotifier.value),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$progress / ${totalNotifier.value}',
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
-            if (!_recCancelRequested)
-              TextButton.icon(
-                onPressed: () {
-                  setState(() => _recCancelRequested = true);
-                  setDialogState(() {});
-                },
-                icon: const Icon(Icons.cancel, color: Colors.redAccent),
-                label: const Text('إلغاء', style: TextStyle(color: Colors.redAccent)),
-              )
-            else
-              const Text('سيتم الإلغاء بعد العمل الحالي...',
-                style: TextStyle(color: Colors.orange, fontSize: 11)),
-          ]),
+            ValueListenableBuilder<bool>(
+              valueListenable: cancelNotifier,
+              builder: (_, cancelled, __) => cancelled
+                  ? const Text(
+                      'سيتم الإلغاء بعد العمل الحالي...',
+                      style: TextStyle(color: Colors.orange, fontSize: 11),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => cancelNotifier.value = true,
+                      icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                      label: const Text('إلغاء',
+                          style: TextStyle(color: Colors.redAccent)),
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -289,16 +328,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final allList = await storage.loadAnimes();
 
     for (int i = 0; i < missing.length; i++) {
-      if (_recCancelRequested) break;
+      if (cancelNotifier.value) break;
       final anime = missing[i];
-      if (mounted) setState(() => _currentRecFetchTitle = anime.title);
+      titleNotifier.value = anime.title;
       try {
-        final recs = await service.fetchRecommendations(anime);
+        final recs = await service.fetchRecommendations(
+          anime,
+          downloadImages: true,
+        );
         if (recs.isNotEmpty) {
           final idx = allList.indexWhere((a) => a.id == anime.id);
           if (idx != -1) {
-            allList[idx].cachedRecommendations = recs.map((r) => r.toMap()).toList();
-            allList[idx].recommendationsUpdatedAt = DateTime.now().millisecondsSinceEpoch;
+            allList[idx].cachedRecommendations =
+                recs.map((r) => r.toMap()).toList();
+            allList[idx].recommendationsUpdatedAt =
+                DateTime.now().millisecondsSinceEpoch;
             await storage.saveAnimes(allList);
             successCount++;
           }
@@ -308,15 +352,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
       } catch (_) {
         failCount++;
       }
-      if (mounted) setState(() => _recsFetchProgress = i + 1);
+      progressNotifier.value = i + 1;
     }
 
+    final wasCancelled = cancelNotifier.value;
+
     if (mounted) Navigator.pop(context);
+    if (mounted) setState(() => _fetchingAllRecs = false);
+
     if (mounted) {
-      setState(() { _fetchingAllRecs = false; _currentRecFetchTitle = ''; });
       await loadAnimes();
       if (mounted) {
-        final wasCancelled = _recCancelRequested;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(wasCancelled
@@ -1485,8 +1531,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 const Positioned(
                   left: 10,
                   top: 10,
-                  child: Icon(Icons.favorite,
-                      color: Color(0xFFFF5364), size: 22),
+                  child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 22),
                 ),
               if (_selectionMode)
                 Positioned(
