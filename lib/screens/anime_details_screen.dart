@@ -2656,4 +2656,61 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                 child: Column(children: [
                   Row(
                       mainAxisAlignment:
-                          MainAxisAlignment
+                          MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                            isManga
+                                ? 'تقدم القراءة'
+                                : 'تقدم المشاهدة',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16)),
+                        Text(
+                            '${currentAnime.watchedEpisodes} / ${currentAnime.episodes} $_episodeWord',
+                            style: TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.bold)),
+                      ]),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 10,
+                          backgroundColor: Colors.white12,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(
+                                  primaryColor))),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _incrementWatchedEpisode,
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: primaryColor,
+                          side: BorderSide(color: primaryColor),
+                          shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(12))),
+                      icon: const Icon(Icons.add),
+                      label: Text(isManga
+                          ? 'قرأت $_episodeWord جديداً (+1)'
+                          : 'شاهدت $_episodeWord جديدة (+1)'),
+                    ),
+                  ),
+                ]),
+              ),
+            _buildCharacters(),
+            _buildScenes(),
+            _buildRecommendationsSection(primaryColor),
+            _buildVideosSection(),
+            _section('ملخص القصة', currentAnime.summary,
+                Icons.menu_book_outlined),
+            _section('ذكرياتك', currentAnime.memory,
+                Icons.auto_awesome_outlined),
+          ],
+        ),
+      ),
+    );
+  }
+}
