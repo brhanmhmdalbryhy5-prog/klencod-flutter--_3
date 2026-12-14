@@ -11,6 +11,7 @@ import '../models/anime.dart';
 import '../models/anime_extra.dart';
 import '../models/watchlist_item.dart';
 import '../services/anime_extra_service.dart';
+import '../services/marked_anime_service.dart';
 import '../services/storage_service.dart';
 import '../services/watchlist_service.dart';
 
@@ -55,7 +56,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
       });
       return;
     }
-
     try {
       final full = await AnimeExtraService().fetchFullMediaDetails(
         idMal: widget.item.malId,
@@ -82,10 +82,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     final inLib = animes.any((a) =>
         a.idMal == widget.item.malId &&
         a.mediaType == widget.item.mediaType.toLowerCase());
-
     final watchlist = await WatchlistService().load();
     final inWL = watchlist.any((w) => w.malId == widget.item.malId);
-
     if (mounted) {
       setState(() {
         _inLibrary = inLib;
@@ -132,6 +130,11 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
       final animes = await StorageService().loadAnimes();
       animes.add(newAnime);
       await StorageService().saveAnimes(animes);
+
+      // 🆕 إلغاء التأشيرة إذا كانت موجودة
+      try {
+        await MarkedAnimeService().unmarkAnime(item.malId);
+      } catch (_) {}
 
       if (mounted) {
         setState(() {
@@ -266,8 +269,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                     if (_inLibrary)
                       const Padding(
                         padding: EdgeInsets.all(12),
-                        child: Icon(Icons.check_circle,
-                            color: Colors.greenAccent),
+                        child: Icon(Icons.check_circle, color: Colors.greenAccent),
                       ),
                     if (_inWatchlist)
                       const Padding(
@@ -335,9 +337,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(20),
-                                gradient: LinearGradient(
-                                  colors: [mediaColor, c, mediaColor],
-                                ),
+                                gradient: LinearGradient(colors: [mediaColor, c, mediaColor]),
                               ),
                               child: Container(
                                 padding: const EdgeInsets.all(2),
@@ -359,9 +359,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           height: 260,
                                           color: Colors.black26,
                                           child: Icon(
-                                            isManga
-                                                ? Icons.menu_book
-                                                : Icons.movie,
+                                            isManga ? Icons.menu_book : Icons.movie,
                                             size: 70,
                                             color: Colors.white24,
                                           ),
@@ -381,9 +379,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               fontWeight: FontWeight.w900,
                               color: titleColorNotifier.value,
                               shadows: [
-                                Shadow(
-                                    color: mediaColor.withOpacity(0.5),
-                                    blurRadius: 12),
+                                Shadow(color: mediaColor.withOpacity(0.5), blurRadius: 12),
                               ],
                             ),
                           ),
@@ -395,10 +391,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                             runSpacing: 6,
                             alignment: WrapAlignment.center,
                             children: [
-                              _chip(
-                                isManga ? '📖 مانغا' : '🎬 أنمي',
-                                mediaColor,
-                              ),
+                              _chip(isManga ? '📖 مانغا' : '🎬 أنمي', mediaColor),
                               if (statusText.isNotEmpty)
                                 _chip('📌 $statusText', Colors.blueGrey),
                               if (item.seasonYear != null)
@@ -428,40 +421,21 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
                               if (item.score != null)
-                                _bigStat(
-                                  Icons.star_rounded,
-                                  item.score!.toStringAsFixed(1),
-                                  'التقييم',
-                                  const Color(0xFFFFC857),
-                                ),
+                                _bigStat(Icons.star_rounded,
+                                    item.score!.toStringAsFixed(1), 'التقييم',
+                                    const Color(0xFFFFC857)),
                               if (item.format != null && formatText.isNotEmpty)
-                                _bigStat(
-                                  Icons.tv,
-                                  formatText,
-                                  'الصيغة',
-                                  Colors.purpleAccent,
-                                ),
+                                _bigStat(Icons.tv, formatText, 'الصيغة',
+                                    Colors.purpleAccent),
                               if (isManga && item.chapters != null && item.chapters! > 0)
-                                _bigStat(
-                                  Icons.menu_book,
-                                  '${item.chapters}',
-                                  'فصل',
-                                  Colors.pink,
-                                ),
+                                _bigStat(Icons.menu_book, '${item.chapters}', 'فصل',
+                                    Colors.pink),
                               if (!isManga && item.episodes != null && item.episodes! > 0)
-                                _bigStat(
-                                  Icons.play_circle_outline,
-                                  '${item.episodes}',
-                                  'حلقة',
-                                  Colors.pink,
-                                ),
+                                _bigStat(Icons.play_circle_outline,
+                                    '${item.episodes}', 'حلقة', Colors.pink),
                               if (isManga && item.volumes != null && item.volumes! > 0)
-                                _bigStat(
-                                  Icons.library_books,
-                                  '${item.volumes}',
-                                  'مجلد',
-                                  Colors.deepPurpleAccent,
-                                ),
+                                _bigStat(Icons.library_books,
+                                    '${item.volumes}', 'مجلد', Colors.deepPurpleAccent),
                             ],
                           ),
                         ),
@@ -470,9 +444,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           Center(
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
+                                  horizontal: 16, vertical: 8),
                               decoration: BoxDecoration(
                                 color: panel,
                                 borderRadius: BorderRadius.circular(20),
@@ -502,17 +474,13 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           children: [
                             Expanded(
                               child: ElevatedButton.icon(
-                                onPressed:
-                                    _inLibrary || _addingToLibrary
-                                        ? null
-                                        : _addToLibrary,
+                                onPressed: _inLibrary || _addingToLibrary
+                                    ? null
+                                    : _addToLibrary,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: _inLibrary
-                                      ? Colors.green
-                                      : c,
+                                  backgroundColor: _inLibrary ? Colors.green : c,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 14),
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
                                   elevation: _inLibrary ? 0 : 8,
                                   shadowColor: c.withOpacity(0.5),
                                 ),
@@ -535,8 +503,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           ? 'جاري الإضافة...'
                                           : 'أضف إلى مكتبتي'),
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14),
+                                      fontWeight: FontWeight.bold, fontSize: 14),
                                 ),
                               ),
                             ),
@@ -544,22 +511,19 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: OutlinedButton.icon(
-                                  onPressed: _inWatchlist ||
-                                          _addingToWatchlist
+                                  onPressed: _inWatchlist || _addingToWatchlist
                                       ? null
                                       : _addToWatchlist,
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: _inWatchlist
-                                        ? Colors.green
-                                        : Colors.amber,
+                                    foregroundColor:
+                                        _inWatchlist ? Colors.green : Colors.amber,
                                     side: BorderSide(
                                       color: _inWatchlist
                                           ? Colors.green
                                           : Colors.amber,
                                       width: 1.5,
                                     ),
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 14),
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
                                   ),
                                   icon: _addingToWatchlist
                                       ? const SizedBox(
@@ -574,12 +538,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           ? Icons.bookmark
                                           : Icons.bookmark_add_outlined),
                                   label: Text(
-                                    _inWatchlist
-                                        ? 'في المتابعة'
-                                        : 'قائمة المتابعة',
+                                    _inWatchlist ? 'في المتابعة' : 'قائمة المتابعة',
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13),
+                                        fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
                                 ),
                               ),
@@ -588,33 +549,23 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                         ),
                         const SizedBox(height: 24),
                         if (item.characters.isNotEmpty) ...[
-                          _sectionHeader(
-                            Icons.people,
-                            'الشخصيات الرئيسية',
-                            Colors.purpleAccent,
-                          ),
+                          _sectionHeader(Icons.people, 'الشخصيات الرئيسية',
+                              Colors.purpleAccent),
                           const SizedBox(height: 12),
                           SizedBox(
                             height: 115,
                             child: ListView.builder(
                               scrollDirection: Axis.horizontal,
                               itemCount: item.characters.length,
-                              itemBuilder: (context, index) {
-                                return _buildCharacterCard(
-                                    item.characters[index],
-                                    mediaColor);
-                              },
+                              itemBuilder: (context, index) =>
+                                  _buildCharacterCard(item.characters[index], mediaColor),
                             ),
                           ),
                           const SizedBox(height: 20),
                         ],
-                        if (item.genres != null &&
-                            item.genres!.isNotEmpty) ...[
-                          _sectionHeader(
-                            Icons.category_outlined,
-                            'التصنيفات',
-                            Colors.orangeAccent,
-                          ),
+                        if (item.genres != null && item.genres!.isNotEmpty) ...[
+                          _sectionHeader(Icons.category_outlined, 'التصنيفات',
+                              Colors.orangeAccent),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
@@ -625,16 +576,11 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                 .where((g) => g.isNotEmpty)
                                 .map((g) => Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
+                                          horizontal: 12, vertical: 6),
                                       decoration: BoxDecoration(
                                         color: c.withOpacity(0.2),
-                                        borderRadius:
-                                            BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: c.withOpacity(0.4),
-                                        ),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: c.withOpacity(0.4)),
                                       ),
                                       child: Text(
                                         g,
@@ -649,13 +595,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           ),
                           const SizedBox(height: 20),
                         ],
-                        if (item.summary != null &&
-                            item.summary!.isNotEmpty) ...[
-                          _sectionHeader(
-                            Icons.menu_book_outlined,
-                            'ملخص القصة',
-                            Colors.tealAccent,
-                          ),
+                        if (item.summary != null && item.summary!.isNotEmpty) ...[
+                          _sectionHeader(Icons.menu_book_outlined, 'ملخص القصة',
+                              Colors.tealAccent),
                           const SizedBox(height: 12),
                           Container(
                             width: double.infinity,
@@ -669,8 +611,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color:
-                                      Colors.tealAccent.withOpacity(0.15),
+                                  color: Colors.tealAccent.withOpacity(0.15),
                                   blurRadius: 15,
                                   spreadRadius: 2,
                                 ),
@@ -693,9 +634,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           decoration: BoxDecoration(
                             color: Colors.blueGrey.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.blueGrey.withOpacity(0.3),
-                            ),
+                            border: Border.all(color: Colors.blueGrey.withOpacity(0.3)),
                           ),
                           child: Row(
                             children: [
@@ -759,10 +698,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
         ),
         Text(
           label,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontSize: 10,
-          ),
+          style: const TextStyle(color: Colors.white54, fontSize: 10),
         ),
       ],
     );
