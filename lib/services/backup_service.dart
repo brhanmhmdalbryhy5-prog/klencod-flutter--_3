@@ -132,9 +132,12 @@ class BackupService {
     'manga_hair_style',
     // أخبار الأنمي
     'anime_news_source',
-    // 🆕 جدول الحلقات الأسبوعي
+    'news_view_mode',
+    // جدول الحلقات الأسبوعي
     'weekly_schedule_cache',
     'weekly_schedule_cache_time',
+    // 🆕 التأشيرات
+    'marked_animes',
   ];
 
   final ValueNotifier<BackupProgress?> progress = ValueNotifier(null);
@@ -166,7 +169,7 @@ class BackupService {
     }
   }
 
-  // 🆕 مساعد: استرجاع كل مسارات الفيديو (يشمل videoPath القديم)
+  // مساعد: استرجاع كل مسارات الفيديو
   List<String> _effectiveVideoPaths(Anime anime) {
     if (anime.videoPaths.isNotEmpty) return anime.videoPaths;
     if (anime.videoPath != null && anime.videoPath!.isNotEmpty) {
@@ -212,7 +215,6 @@ class BackupService {
       final news = await AnimeNewsService().loadNews();
       final newsDir = Directory('${appDir.path}/anime_news_images');
 
-      // ═══ حساب الحجم الإجمالي ═══
       _totalBytes = 0;
       _totalFiles = 0;
 
@@ -228,7 +230,6 @@ class BackupService {
           _totalBytes += await File(anime.backImagePath!).length();
           _totalFiles++;
         }
-        // 🆕 كل الفيديوهات
         for (final vp in _effectiveVideoPaths(anime)) {
           if (vp.isNotEmpty && File(vp).existsSync()) {
             _totalBytes += await File(vp).length();
@@ -343,23 +344,20 @@ class BackupService {
           item['backImagePath'] = null;
         }
 
-        // 🆕 فيديوهات متعددة
+        // فيديوهات متعددة
         final updatedVideoPaths = <String>[];
         final effectivePaths = _effectiveVideoPaths(anime);
         for (var j = 0; j < effectivePaths.length; j++) {
           final p = effectivePaths[j];
           if (p.isNotEmpty && File(p).existsSync()) {
-            final asset =
-                'videos/video_${i}_$j.${_extension(p)}';
+            final asset = 'videos/video_${i}_$j.${_extension(p)}';
             await addFile(File(p), asset,
                 '${anime.title} — فيديو ${j + 1}');
             updatedVideoPaths.add('backup://$asset');
-            // مفتاح مركب للفيديوهات المتعددة
             videoAssets['${anime.id}_$j'] = asset;
           }
         }
 
-        // ✅ للتوافقية القديمة: نحفظ أول فيديو تحت مفتاح anime.id أيضاً
         if (updatedVideoPaths.isNotEmpty) {
           item['videoPath'] = updatedVideoPaths.first;
           videoAssets[anime.id] =
@@ -472,7 +470,7 @@ class BackupService {
 
       final metadata = {
         'format': 'anime_memory_backup',
-        'version': 11, // 🆕 10 → 11
+        'version': 11,
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
@@ -697,9 +695,8 @@ class BackupService {
         }
         item['characters'] = updatedChars;
 
-        // 🆕 النسخة الخفيفة لا تحفظ فيديوهات
         item['videoPath'] = null;
-        item['videoPaths'] = <String>[]; // 🆕
+        item['videoPaths'] = <String>[];
         item['scenes'] = <Map<String, dynamic>>[];
 
         animeJson.add(item);
@@ -715,7 +712,7 @@ class BackupService {
 
       final metadata = {
         'format': 'anime_memory_lite_backup',
-        'version': 3, // 🆕 2 → 3
+        'version': 3,
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
@@ -975,7 +972,7 @@ class BackupService {
           anime.backImagePath = restoredPaths[bc];
         }
 
-        // 🆕 استعادة الفيديوهات المتعددة
+        // استعادة الفيديوهات المتعددة
         final restoredVideoPaths = <String>[];
         for (int j = 0; j < 100; j++) {
           final asset = videoAssets['${anime.id}_$j'];
@@ -990,7 +987,6 @@ class BackupService {
           anime.videoPaths = restoredVideoPaths;
           anime.videoPath = restoredVideoPaths.first;
         } else {
-          // ✅ للتوافقية القديمة: فيديو واحد
           final v = videoAssets[anime.id];
           if (v is String && restoredPaths.containsKey(v)) {
             anime.videoPath = restoredPaths[v];
