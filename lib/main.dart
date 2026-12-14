@@ -6,7 +6,7 @@ import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/memories_screen.dart';
 import 'screens/settings_screen.dart';
-import 'services/marked_anime_service.dart'; // 🆕
+import 'services/marked_anime_service.dart';
 import 'services/notification_service.dart';
 import 'widgets/manga_character.dart';
 import 'widgets/manga_character_settings.dart';
@@ -17,6 +17,36 @@ final ValueNotifier<Color> primaryColorNotifier =
 final ValueNotifier<String> fontNotifier = ValueNotifier('Cairo');
 final ValueNotifier<Color> titleColorNotifier =
     ValueNotifier(const Color(0xFFFFD700));
+
+// 🆕 ألوان التطبيق الجاهزة
+class AppThemeColor {
+  final String name;
+  final Color color;
+  const AppThemeColor(this.name, this.color);
+}
+
+const List<AppThemeColor> appThemeColors = [
+  AppThemeColor('أحمر داكن', Color(0xFF741C2B)),
+  AppThemeColor('أزرق', Color(0xFF247BA0)),
+  AppThemeColor('بنفسجي', Color(0xFF8B65C6)),
+  AppThemeColor('ذهبي', Color(0xFFB87928)),
+  AppThemeColor('أخضر', Color(0xFF27866F)),
+  AppThemeColor('وردي', Color(0xFFB34E68)),
+  AppThemeColor('برتقالي', Color(0xFFFF6B35)),
+  AppThemeColor('أزرق سماوي', Color(0xFF00B4D8)),
+  AppThemeColor('بنفسجي غامق', Color(0xFF6A4C93)),
+  AppThemeColor('أخضر فاتح', Color(0xFF06D6A0)),
+  AppThemeColor('أصفر', Color(0xFFFFD166)),
+  AppThemeColor('أحمر', Color(0xFFEF476F)),
+  AppThemeColor('نيلي', Color(0xFF3A0CA3)),
+  AppThemeColor('فيروزي', Color(0xFF4ECDC4)),
+  AppThemeColor('برتقالي فاتح', Color(0xFFFF9F43)),
+  AppThemeColor('بنفسجي فاتح', Color(0xFF9B59B6)),
+  AppThemeColor('أخضر غامق', Color(0xFF2D6A4F)),
+  AppThemeColor('أزرق غامق', Color(0xFF1D3557)),
+  AppThemeColor('أحمر وردي', Color(0xFFE63946)),
+  AppThemeColor('وردي فاتح', Color(0xFFFF7EB6)),
+];
 
 bool isAutoDarkModeEnabled = false;
 
@@ -237,7 +267,6 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
 
-  // 🆕 Badge state
   int _pendingMarkedCount = 0;
   int _upcomingMarkedCount = 0;
   StreamSubscription? _markedSub;
@@ -315,7 +344,7 @@ class _MainNavigationState extends State<MainNavigation> {
           onDestinationSelected: (index) {
             setState(() => selectedIndex = index);
             AppEvents.fire(_tabEvents[index]);
-            _checkMarkedAnimes(); // 🆕 Refresh badge
+            _checkMarkedAnimes();
           },
           destinations: [
             const NavigationDestination(
