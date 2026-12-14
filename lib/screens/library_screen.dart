@@ -1111,3 +1111,704 @@ class _LibraryScreenState extends State<LibraryScreen> {
       yearController.dispose();
     }
   }
+
+  Widget _buildAnimeTitle(String title, {double fontSize = 16, bool lightText = false}) {
+    final fontName = fontNotifier.value;
+    final titleColor = titleColorNotifier.value;
+    TextStyle textStyle;
+    if (fontName == 'Cairo') {
+      textStyle = GoogleFonts.cairo(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
+    } else if (fontName == 'Tajawal') {
+      textStyle = GoogleFonts.tajawal(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
+    } else if (fontName == 'Almarai') {
+      textStyle = GoogleFonts.almarai(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
+    } else if (fontName == 'Changa') {
+      textStyle = GoogleFonts.changa(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
+    } else {
+      textStyle = TextStyle(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
+    }
+    return Text(
+      title.trim().isEmpty ? 'عمل بدون اسم' : title,
+      maxLines: 2, overflow: TextOverflow.ellipsis,
+      style: textStyle.copyWith(shadows: [const Shadow(color: Colors.black87, blurRadius: 10)]),
+    );
+  }
+
+  Widget _buildProgressBar(Anime anime, {bool onImage = false}) {
+    if (anime.episodes <= 0 || anime.watchedEpisodes <= 0) return const SizedBox.shrink();
+    if (anime.isCompleted) {
+      return Padding(padding: const EdgeInsets.only(top: 6),
+        child: Row(children: [
+          const Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
+          const SizedBox(width: 4),
+          Text('مكتمل (${anime.episodes})',
+            style: const TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+        ]),
+      );
+    }
+    double progress = anime.watchedEpisodes / anime.episodes;
+    final verb = anime.isManga ? 'قرأت' : 'شاهدت';
+    final unit = anime.isManga ? 'فصل' : 'حلقة';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 6),
+      LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: Colors.white12,
+        valueColor: AlwaysStoppedAnimation<Color>(onImage ? Colors.cyan : primaryColorNotifier.value),
+        borderRadius: BorderRadius.circular(4)),
+      const SizedBox(height: 4),
+      Text('$verb ${anime.watchedEpisodes} من ${anime.episodes} $unit',
+        style: TextStyle(color: onImage ? Colors.white70 : Colors.white54, fontSize: 10)),
+    ]);
+  }
+
+  Widget _buildFullDetails(Anime anime, Color color) {
+    final formatLabel = _formatLabel(anime.format);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (formatLabel.isNotEmpty || (anime.studios ?? '').isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          if (formatLabel.isNotEmpty)
+            Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: color.withOpacity(0.4))),
+              child: Text(formatLabel, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold))),
+          if ((anime.studios ?? '').isNotEmpty)
+            Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.business, size: 10, color: Colors.white54),
+                const SizedBox(width: 3),
+                Text(anime.studios!, style: const TextStyle(color: Colors.white70, fontSize: 9)),
+              ])),
+        ]),
+      ],
+      if (anime.summary.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(anime.summary, maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white38, fontSize: 10, height: 1.4)),
+      ],
+    ]);
+  }
+
+  String _formatLabel(String? format) {
+    switch (format) {
+      case 'TV': return 'مسلسل';
+      case 'TV_SHORT': return 'مسلسل قصير';
+      case 'MOVIE': return 'فيلم';
+      case 'OVA': return 'OVA';
+      case 'ONA': return 'ONA';
+      case 'SPECIAL': return 'خاص';
+      default: return '';
+    }
+  }
+
+  Widget _buildRowCard(Anime anime) {
+    final color = colors[anime.colorIndex.abs() % colors.length];
+    final details = [
+      if (anime.releaseYear != null) '${anime.releaseYear}',
+      if (anime.status.isNotEmpty) anime.status,
+      if (anime.episodes > 0) '${anime.episodes} ${anime.isManga ? "فصل" : "حلقة"}',
+    ].join(' • ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withOpacity(0.4), width: 1),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+      child: Stack(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _onCardTap(anime),
+          child: Padding(padding: const EdgeInsets.all(12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _animeImage(anime, color),
+              const SizedBox(width: 12),
+              Expanded(child: Padding(padding: const EdgeInsets.only(top: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: _buildAnimeTitle(anime.title)),
+                    const SizedBox(width: 6),
+                    _plusOneButton(anime, color),
+                  ]),
+                  const SizedBox(height: 4),
+                  _buildQuickRating(anime),
+                  const SizedBox(height: 4),
+                  _buildMediaTypeLabel(anime),
+                  const SizedBox(height: 4),
+                  Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  if (details.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(details, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+                  ],
+                  if (anime.globalRating != null) ...[
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      const Icon(Icons.public, size: 13, color: Colors.cyan),
+                      const SizedBox(width: 4),
+                      Text('${anime.globalRating!.toStringAsFixed(1)}',
+                        style: const TextStyle(fontSize: 11, color: Colors.cyan, fontWeight: FontWeight.bold)),
+                    ]),
+                  ],
+                  _buildFullDetails(anime, color),
+                  _buildProgressBar(anime),
+                  if (anime.favorite) ...[
+                    const SizedBox(height: 5),
+                    const Row(children: [
+                      Icon(Icons.favorite, size: 14, color: Color(0xFFFF5364)),
+                      SizedBox(width: 4),
+                      Text('في المفضلة', style: TextStyle(color: Color(0xFFFF5364), fontSize: 11)),
+                    ]),
+                  ],
+                ])),
+              ),
+              if (!_selectionMode) _animeMenu(anime),
+            ]),
+          ),
+        ),
+        if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
+      ]),
+    );
+  }
+
+  Widget _buildGridCard(Anime anime) {
+    final color = colors[anime.colorIndex.abs() % colors.length];
+    final formatLabel = _formatLabel(anime.format);
+    return Container(
+      decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: color.withOpacity(0.4), width: 1),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => _onCardTap(anime),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            _animeImage(anime, color, compact: true),
+            if (!_selectionMode)
+              Positioned(top: 2, right: 2, child: Material(
+                color: Colors.black54, borderRadius: BorderRadius.circular(30),
+                child: SizedBox(width: 38, height: 38, child: _animeMenu(anime, light: true)),
+              )),
+            if (anime.favorite && !_selectionMode)
+              const Positioned(left: 8, top: 8,
+                child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 19)),
+            if (formatLabel.isNotEmpty)
+              Positioned(left: 6, bottom: 6, child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                child: Text(formatLabel, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+              )),
+            if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _buildAnimeTitle(anime.title, fontSize: 13),
+              const SizedBox(height: 2),
+              _buildMediaTypeLabel(anime, compact: true),
+              const SizedBox(height: 4),
+              Row(children: [_buildQuickRating(anime), const Spacer(), _plusOneButton(anime, color, mini: true)]),
+              const SizedBox(height: 2),
+              Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              if ((anime.studios ?? '').isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text('🎬 ${anime.studios}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white38, fontSize: 9)),
+              ],
+              _buildProgressBar(anime),
+            ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildCompactGridCard(Anime anime) {
+    final color = colors[anime.colorIndex.abs() % colors.length];
+    return Container(
+      decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: color.withOpacity(0.4), width: 1),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => _onCardTap(anime),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            _animeImage(anime, color, compact: true),
+            if (_selectionMode)
+              Positioned(top: 4, right: 4, child: Transform.scale(scale: 0.8, child: _selectionCheckbox(anime))),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _buildAnimeTitle(anime.title, fontSize: 11),
+              const SizedBox(height: 2),
+              _buildMediaTypeLabel(anime, compact: true),
+              if (anime.rating > 0) ...[
+                const SizedBox(height: 2),
+                Row(children: [
+                  const Icon(Icons.star, size: 12, color: Color(0xFFFFC857)),
+                  const SizedBox(width: 3),
+                  Text('${anime.rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 10)),
+                ]),
+              ],
+            ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildCinematicCard(Anime anime) {
+    final imagePath = anime.imagePath;
+    final formatLabel = _formatLabel(anime.format);
+    return GestureDetector(
+      onTap: () => _onCardTap(anime),
+      child: Container(height: 240, margin: const EdgeInsets.only(bottom: 15),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 15, spreadRadius: 2)]),
+        child: ClipRRect(borderRadius: BorderRadius.circular(20),
+          child: Stack(fit: StackFit.expand, children: [
+            if (imagePath != null && File(imagePath).existsSync())
+              Hero(tag: 'anime_image_${anime.id}', child: Image.file(File(imagePath), fit: BoxFit.cover))
+            else
+              Container(color: Colors.black26, child: const Icon(Icons.movie, size: 50, color: Colors.white24)),
+            Container(decoration: const BoxDecoration(gradient: LinearGradient(
+              colors: [Colors.transparent, Colors.black87, Colors.black],
+              begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.3, 0.75, 1.0]))),
+            Positioned(bottom: 15, left: 15, right: 15, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (formatLabel.isNotEmpty) ...[
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                    child: Text(formatLabel, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(child: _buildAnimeTitle(anime.title, fontSize: 18, lightText: true)),
+              ]),
+              const SizedBox(height: 2),
+              _buildMediaTypeLabel(anime),
+              const SizedBox(height: 4),
+              if ((anime.studios ?? '').isNotEmpty) ...[
+                Text('🎬 ${anime.studios}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                const SizedBox(height: 4),
+              ],
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Expanded(child: Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                _buildQuickRating(anime, lightText: true),
+              ]),
+              const SizedBox(height: 4),
+              Row(children: [
+                Expanded(child: _buildProgressBar(anime, onImage: true)),
+                _plusOneButton(anime, primaryColorNotifier.value),
+              ]),
+            ])),
+            if (!_selectionMode)
+              Positioned(top: 10, right: 10, child: Material(
+                color: Colors.black54, borderRadius: BorderRadius.circular(30),
+                child: SizedBox(width: 38, height: 38, child: _animeMenu(anime, light: true)))),
+            if (anime.favorite && !_selectionMode)
+              const Positioned(left: 10, top: 10, child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 22)),
+            if (_selectionMode) Positioned(top: 10, left: 10, child: _selectionCheckbox(anime)),
+          ])),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactListCard(Anime anime) {
+    final color = colors[anime.colorIndex.abs() % colors.length];
+    final formatLabel = _formatLabel(anime.format);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10)),
+      child: Stack(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _onCardTap(anime),
+          child: Padding(padding: const EdgeInsets.all(8),
+            child: Row(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(8),
+                child: Hero(tag: 'anime_image_${anime.id}',
+                  child: anime.imagePath != null && File(anime.imagePath!).existsSync()
+                      ? Image.file(File(anime.imagePath!), width: 50, height: 50, fit: BoxFit.cover)
+                      : Container(width: 50, height: 50, color: Colors.black26,
+                          child: const Icon(Icons.movie, size: 20, color: Colors.white24)))),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _buildAnimeTitle(anime.title, fontSize: 13),
+                const SizedBox(height: 2),
+                _buildMediaTypeLabel(anime, compact: true),
+                const SizedBox(height: 3),
+                _buildQuickRating(anime),
+                const SizedBox(height: 3),
+                Row(children: [
+                  if (formatLabel.isNotEmpty) ...[
+                    Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                      child: Text(formatLabel, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.bold))),
+                    const SizedBox(width: 4),
+                  ],
+                  Expanded(child: Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 10))),
+                ]),
+              ])),
+              const SizedBox(width: 6),
+              _plusOneButton(anime, color, mini: true),
+              if (!_selectionMode) _animeMenu(anime),
+            ]),
+          ),
+        ),
+        if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
+      ]),
+    );
+  }
+
+  Widget _animeMenu(Anime anime, {bool light = false}) {
+    final isMovie = anime.format == 'MOVIE';
+    return PopupMenuButton<String>(
+      tooltip: 'خيارات', padding: EdgeInsets.zero, iconSize: 22,
+      icon: Icon(Icons.more_vert, color: light ? Colors.white : Colors.white70),
+      onSelected: (value) async {
+        switch (value) {
+          case 'edit': await editAnime(anime); break;
+          case 'favorite': await toggleFavorite(anime); break;
+          case 'trash': await moveToTrash(anime); break;
+          case 'fetch_data': await _fetchDataManually(anime); break;
+          case 'toggle_movie': await toggleMovieFormat(anime); break;
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(value: 'edit', child: Row(children: [
+          Icon(Icons.edit_outlined), SizedBox(width: 10), Text('تعديل البيانات'),
+        ])),
+        const PopupMenuItem(value: 'fetch_data', child: Row(children: [
+          Icon(Icons.cloud_download_outlined, color: Colors.cyan),
+          SizedBox(width: 10), Text('جلب البيانات والصور'),
+        ])),
+        PopupMenuItem(value: 'toggle_movie', child: Row(children: [
+          Icon(isMovie ? Icons.tv : Icons.movie, color: Colors.orangeAccent),
+          const SizedBox(width: 10),
+          Text(isMovie ? 'نقل إلى المسلسلات' : 'إضافة إلى قائمة الأفلام'),
+        ])),
+        PopupMenuItem(value: 'favorite', child: Row(children: [
+          const Icon(Icons.favorite_border, color: Color(0xFFFF5364)),
+          const SizedBox(width: 10),
+          Text(anime.favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'),
+        ])),
+        const PopupMenuItem(value: 'trash', child: Row(children: [
+          Icon(Icons.delete_outline, color: Color(0xFFFF6B72)),
+          SizedBox(width: 10), Text('نقل إلى سلة المهملات'),
+        ])),
+      ],
+    );
+  }
+
+  Widget _buildToolbar() {
+    IconData getViewIcon() {
+      switch (viewMode) {
+        case 0: return Icons.view_agenda_outlined;
+        case 1: return Icons.grid_view_rounded;
+        case 2: return Icons.apps;
+        case 3: return Icons.view_carousel_outlined;
+        case 4: return Icons.view_headline;
+        default: return Icons.view_agenda_outlined;
+      }
+    }
+    return Row(children: [
+      Expanded(child: PopupMenuButton<String>(
+        onSelected: (value) {
+          HapticFeedback.selectionClick();
+          setState(() => sortMode = value);
+          _saveLibraryPreferences();
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(value: 'newest', child: Text('الأحدث إضافة')),
+          PopupMenuItem(value: 'oldest', child: Text('الأقدم إضافة')),
+          PopupMenuItem(value: 'titleAsc', child: Text('الاسم: أ ← ي')),
+          PopupMenuItem(value: 'titleDesc', child: Text('الاسم: ي ← أ')),
+          PopupMenuItem(value: 'rating', child: Text('الأعلى تقييمًا')),
+          PopupMenuItem(value: 'favorites', child: Text('المفضلة أولًا')),
+          PopupMenuItem(value: 'random', child: Text('عشوائي 🎲')),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(color: const Color(0xFF1B1F28),
+            borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+          child: Row(children: [
+            const Icon(Icons.sort, size: 19),
+            const SizedBox(width: 8),
+            Expanded(child: Text(sortLabel, overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.keyboard_arrow_down),
+          ]),
+        ),
+      )),
+      const SizedBox(width: 10),
+      Container(
+        decoration: BoxDecoration(color: const Color(0xFF1B1F28),
+          borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+        child: IconButton(
+          tooltip: 'تغيير العرض', onPressed: _cycleViewMode,
+          icon: Icon(getViewIcon(), color: const Color(0xFFFFC857)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildSkeletonLoader() {
+    return Column(children: List.generate(5, (index) => Container(
+      margin: const EdgeInsets.only(bottom: 12), height: 120,
+      decoration: BoxDecoration(color: Colors.white.withOpacity(0.05), borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        Container(width: 76, height: 96, margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(13))),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(width: 150, height: 16, color: Colors.white.withOpacity(0.1)),
+            const SizedBox(height: 10),
+            Container(width: 100, height: 12, color: Colors.white.withOpacity(0.05)),
+          ])),
+      ]),
+    )));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = filteredAnimes;
+    final primaryColor = primaryColorNotifier.value;
+    final hasAdvancedFilter = _advFromYear != null || _advToYear != null || _advGenres.isNotEmpty;
+
+    Widget buildContent() {
+      if (loading) return _buildSkeletonLoader();
+      if (items.isEmpty) {
+        return Container(
+          margin: const EdgeInsets.only(top: 20), padding: const EdgeInsets.all(30),
+          decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(18)),
+          child: Column(children: [
+            const Icon(Icons.video_library_outlined, size: 50, color: Colors.white38),
+            const SizedBox(height: 12),
+            Text(animes.isEmpty ? 'مكتبتك فارغة' : 'لا توجد نتائج مطابقة',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            const Text('أضف أعمالك من الصفحة الرئيسية.',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+          ]),
+        );
+      }
+      switch (viewMode) {
+        case 1: return GridView.builder(
+          shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 12, childAspectRatio: 0.52),
+          itemBuilder: (context, index) => _buildGridCard(items[index]),
+        );
+        case 2: return GridView.builder(
+          shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 0.6),
+          itemBuilder: (context, index) => _buildCompactGridCard(items[index]),
+        );
+        case 3:
+          if (!_cinematicEnabled) return Column(children: items.map((a) => _buildRowCard(a)).toList());
+          return Column(children: items.map((a) => _buildCinematicCard(a)).toList());
+        case 4: return Column(children: items.map((a) => _buildCompactListCard(a)).toList());
+        case 0:
+        default: return Column(children: items.map((a) => _buildRowCard(a)).toList());
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: _showBackToTop && !_selectionMode
+          ? FloatingActionButton(mini: true, backgroundColor: primaryColor,
+              onPressed: () { HapticFeedback.lightImpact();
+                _scrollController.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+              },
+              child: const Icon(Icons.keyboard_arrow_up, color: Colors.white))
+          : null,
+      body: Stack(children: [
+        RefreshIndicator(
+          onRefresh: loadAnimes,
+          child: Scrollbar(
+            controller: _scrollController, thumbVisibility: false, trackVisibility: false,
+            thickness: 8, radius: const Radius.circular(10), interactive: true,
+            child: ListView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(18),
+              children: [
+                const Text('مكتبة الأنمي',
+                  style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 6),
+                // 🆕 عدّاد ذكي
+                Builder(builder: (_) {
+                  final int animeCount = animes.where((a) => !a.isManga).length;
+                  final int mangaCount = animes.where((a) => a.isManga).length;
+                  String countText;
+                  if (selectedMediaType == 'أنمي') countText = '$animeCount أنمي';
+                  else if (selectedMediaType == 'مانغا') countText = '$mangaCount مانغا';
+                  else if (animeCount > 0 && mangaCount > 0) countText = '$animeCount أنمي • $mangaCount مانغا';
+                  else if (animeCount > 0) countText = '$animeCount أنمي';
+                  else if (mangaCount > 0) countText = '$mangaCount مانغا';
+                  else countText = 'لا توجد أعمال';
+                  return Text('كل أعمالك في مكان واحد • $countText',
+                    style: const TextStyle(color: Colors.white60));
+                }),
+                const SizedBox(height: 10),
+                // 🆕 زر التوصيات للجميع
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.cyan.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.cyan.withOpacity(0.4)),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _fetchingAllRecs ? null : _fetchAllRecommendations,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: Row(children: [
+                          if (_fetchingAllRecs)
+                            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          else
+                            const Icon(Icons.recommend, color: Colors.cyan, size: 20),
+                          const SizedBox(width: 10),
+                          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('تحديث توصيات كل الأعمال',
+                              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
+                            Text('جلب الأنميات المشابهة لكل الأعمال مرة واحدة',
+                              style: TextStyle(color: Colors.white54, fontSize: 10)),
+                          ])),
+                          const Icon(Icons.arrow_forward_ios, color: Colors.cyan, size: 14),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Row(children: [
+                  Expanded(child: TextField(
+                    controller: searchController, onChanged: _onSearchChanged,
+                    decoration: InputDecoration(hintText: 'ابحث عن أنمي أو تصنيف...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searchText.isNotEmpty
+                          ? IconButton(onPressed: () { searchController.clear(); setState(() => searchText = ''); },
+                              icon: const Icon(Icons.close))
+                          : null),
+                  )),
+                  const SizedBox(width: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: hasAdvancedFilter ? primaryColor : const Color(0xFF1B1F28),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: primaryColor.withOpacity(0.5)),
+                    ),
+                    child: IconButton(
+                      tooltip: 'البحث المتقدم',
+                      icon: Icon(Icons.tune, color: hasAdvancedFilter ? Colors.white : primaryColor),
+                      onPressed: _showAdvancedSearch,
+                    ),
+                  ),
+                ]),
+                if (hasAdvancedFilter) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.15), borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: primaryColor.withOpacity(0.4)),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.filter_alt, color: primaryColor, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('فلتر متقدم نشط',
+                        style: TextStyle(color: primaryColor, fontSize: 12, fontWeight: FontWeight.bold))),
+                      GestureDetector(
+                        onTap: () => setState(() { _advFromYear = null; _advToYear = null; _advGenres = []; }),
+                        child: const Icon(Icons.clear, color: Colors.white70, size: 18),
+                      ),
+                    ]),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
+                  children: ['الكل', 'مسلسلات', 'أفلام'].map((type) {
+                    final selected = selectedType == type;
+                    return Padding(padding: const EdgeInsets.only(left: 8),
+                      child: ChoiceChip(label: Text(type), selected: selected,
+                        selectedColor: Colors.orangeAccent, backgroundColor: const Color(0xFF1B1F28),
+                        side: BorderSide(color: selected ? Colors.orangeAccent : Colors.white12),
+                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedType = type); }),
+                    );
+                  }).toList(),
+                )),
+                const SizedBox(height: 10),
+                // 🆕 فلتر النوع (أنمي/مانغا)
+                SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
+                  children: ['الكل', 'أنمي', 'مانغا'].map((mt) {
+                    final selected = selectedMediaType == mt;
+                    final chipColor = mt == 'مانغا' ? Colors.orange : mt == 'أنمي' ? Colors.cyan : primaryColor;
+                    return Padding(padding: const EdgeInsets.only(left: 8),
+                      child: ChoiceChip(
+                        avatar: mt == 'مانغا'
+                            ? Icon(Icons.menu_book, size: 14, color: selected ? Colors.black : Colors.orange)
+                            : mt == 'أنمي'
+                                ? Icon(Icons.movie, size: 14, color: selected ? Colors.black : Colors.cyan)
+                                : null,
+                        label: Text(mt), selected: selected, selectedColor: chipColor,
+                        backgroundColor: const Color(0xFF1B1F28),
+                        side: BorderSide(color: selected ? chipColor : Colors.white12),
+                        labelStyle: TextStyle(color: selected ? Colors.black : Colors.white,
+                          fontWeight: selected ? FontWeight.bold : null),
+                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedMediaType = mt); },
+                      ),
+                    );
+                  }).toList(),
+                )),
+                const SizedBox(height: 10),
+                SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
+                  children: ['الكل', 'مكتمل', 'أتابعه', 'مخطط له', 'متوقف', 'المفضلة',
+                    'جُلب تلقائياً', 'بدون تصنيف', 'قيد المشاهدة (تقدم)'].map((status) {
+                    final selected = selectedStatus == status;
+                    return Padding(padding: const EdgeInsets.only(left: 8),
+                      child: ChoiceChip(label: Text(status), selected: selected,
+                        selectedColor: primaryColor, backgroundColor: const Color(0xFF1B1F28),
+                        side: BorderSide(color: selected ? primaryColor : Colors.white12),
+                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedStatus = status); }),
+                    );
+                  }).toList(),
+                )),
+                const SizedBox(height: 10),
+                SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
+                  children: ['كل التقييمات', '10', '9.5', '9', '8.5', '8', '7.5', '7', '6.5', '6',
+                    '5.5', '5', '4.5', '4', '3.5', '3', '2.5', '2', '1.5', '1', '0.5'].map((rate) {
+                    final val = rate == 'كل التقييمات' ? 0.0 : double.parse(rate);
+                    final selected = selectedRatingFilter == val;
+                    return Padding(padding: const EdgeInsets.only(left: 8),
+                      child: ChoiceChip(label: Text(rate), selected: selected,
+                        selectedColor: const Color(0xFFFFC857), backgroundColor: const Color(0xFF1B1F28),
+                        side: BorderSide(color: selected ? const Color(0xFFFFC857) : Colors.white12),
+                        labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
+                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedRatingFilter = val); }),
+                    );
+                  }).toList(),
+                )),
+                const SizedBox(height: 14),
+                _buildToolbar(),
+                const SizedBox(height: 18),
+                buildContent(),
+                const SizedBox(height: 80),
+              ],
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
