@@ -8,6 +8,7 @@ import '../main.dart';
 import '../models/anime_news.dart';
 import '../models/watchlist_item.dart';
 import '../services/anime_news_service.dart';
+import '../services/marked_anime_service.dart';
 import '../services/news_fetch_manager.dart';
 import '../services/translation_service.dart';
 import '../services/watchlist_service.dart';
@@ -27,11 +28,13 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   final AnimeNewsService _service = AnimeNewsService();
   final NewsFetchManager _manager = NewsFetchManager();
   final WatchlistService _watchlistService = WatchlistService();
+  final MarkedAnimeService _markedService = MarkedAnimeService();
 
   late TabController _tabController;
 
   List<AnimeNews> _news = [];
   List<WatchlistItem> _watchlist = [];
+  Set<int> _markedIds = {};
   DateTime? _lastFetch;
   bool _loading = true;
 
@@ -54,11 +57,13 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     final news = await _service.loadNews();
     final lf = await _service.getLastFetch();
     final watchlist = await _watchlistService.load();
+    final marked = await _markedService.getAll();
     if (!mounted) return;
     setState(() {
       _news = news;
       _lastFetch = lf;
       _watchlist = watchlist;
+      _markedIds = marked.map((m) => m.malId).toSet();
       _loading = false;
     });
   }
@@ -100,7 +105,57 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // إضافة خبر إلى قائمة المتابعة
+  // 🆕 التأشيرة (Mark)
+  // ══════════════════════════════════════════════════════════════
+  Future<void> _toggleMark(AnimeNews news) async {
+    HapticFeedback.lightImpact();
+    final isCurrentlyMarked = _markedIds.contains(news.malId);
+
+    if (isCurrentlyMarked) {
+      await _markedService.unmarkAnime(news.malId);
+      if (mounted) {
+        setState(() => _markedIds.remove(news.malId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🔕 تم إلغاء التأشير'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+      return;
+    }
+
+    await _markedService.markAnime(news);
+    if (mounted) setState(() => _markedIds.add(news.malId));
+
+    // إذا نزل بالفعل → أشعر المستخدم فوراً
+    if (news.isReleased) {
+      await _markedService.markAsNotified(news.malId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ "${news.displayTitle}" نزل بالفعل!'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:
+                Text('🔔 سنُشعرك عند نزول "${news.displayTitle}"'),
+            backgroundColor: Colors.cyan,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // إضافة خبر إلى قائمة المتابعة (بدون تغيير)
   // ══════════════════════════════════════════════════════════════
   Future<void> _addNewsToWatchlist(AnimeNews news) async {
     final exists = _watchlist.any((w) => w.malId == news.malId);
@@ -113,7 +168,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
 
     HapticFeedback.lightImpact();
 
-    // تحميل الصورة
     String? localImage;
     if (news.imagePath != null && File(news.imagePath!).existsSync()) {
       localImage = news.imagePath;
@@ -126,7 +180,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
       localImage = await _watchlistService.downloadImage(news.imageUrl!);
     }
 
-    // ترجمة
     String? arabicTitle = news.arabicTitle;
     String? arabicSynopsis = news.arabicSynopsis;
     try {
@@ -285,6 +338,8 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
         news.imagePath != null && File(news.imagePath!).existsSync();
     final isSoon = news.isSoon;
     final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
+    final isMarked = _markedIds.contains(news.malId);
+    final isReleased = news.releaseDate.isBefore(DateTime.now());
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -306,18 +361,26 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
               color: const Color(0xFF1B1F28),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSoon
-                    ? Colors.orangeAccent.withOpacity(0.6)
-                    : primaryColor.withOpacity(0.3),
-                width: isSoon ? 2 : 1,
+                color: isMarked
+                    ? Colors.amber.withOpacity(0.7)
+                    : isSoon
+                        ? Colors.orangeAccent.withOpacity(0.6)
+                        : primaryColor.withOpacity(0.3),
+                width: isMarked ? 2 : (isSoon ? 2 : 1),
               ),
               boxShadow: [
-                if (isSoon)
+                if (isMarked)
+                  BoxShadow(
+                    color: Colors.amber.withOpacity(0.3),
+                    blurRadius: 15,
+                    spreadRadius: 2,
+                  )
+                else if (isSoon)
                   BoxShadow(
                     color: Colors.orangeAccent.withOpacity(0.3),
                     blurRadius: 15,
                     spreadRadius: 2,
-                  )
+                  ),
               ],
             ),
             child: Padding(
@@ -342,34 +405,80 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          news.displayTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              news.displayTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14),
+                            ),
+                          ),
+                          // 🆕 شارة "مؤشَّر"
+                          if (isMarked)
+                            Container(
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                    color: Colors.amber.withOpacity(0.5)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isReleased
+                                        ? Icons.check_circle
+                                        : Icons.notifications_active,
+                                    size: 10,
+                                    color: isReleased
+                                        ? Colors.greenAccent
+                                        : Colors.amber,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    isReleased ? 'نزل' : 'مؤشَّر',
+                                    style: TextStyle(
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.bold,
+                                      color: isReleased
+                                          ? Colors.greenAccent
+                                          : Colors.amber,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ]),
                         const SizedBox(height: 6),
                         Row(children: [
                           Icon(Icons.calendar_today,
                               size: 13,
-                              color:
-                                  isSoon ? Colors.orangeAccent : Colors.cyan),
+                              color: isSoon
+                                  ? Colors.orangeAccent
+                                  : Colors.cyan),
                           const SizedBox(width: 4),
                           Text(
                             _formatDate(news.releaseDate),
                             style: TextStyle(
                                 fontSize: 11,
-                                color:
-                                    isSoon ? Colors.orangeAccent : Colors.cyan,
+                                color: isSoon
+                                    ? Colors.orangeAccent
+                                    : Colors.cyan,
                                 fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(width: 8),
                           LiveCountdown(
                             targetDate: news.releaseDate,
                             compact: true,
-                            color:
-                                isSoon ? Colors.orangeAccent : Colors.cyan,
+                            color: isSoon
+                                ? Colors.orangeAccent
+                                : Colors.cyan,
                           ),
                         ]),
                         const SizedBox(height: 6),
@@ -420,6 +529,24 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
                   ),
                   Column(
                     children: [
+                      // 🆕 زر التأشيرة
+                      IconButton(
+                        tooltip: isMarked
+                            ? 'إلغاء التأشير'
+                            : 'ذكّرني عند النزول',
+                        icon: Icon(
+                          isMarked
+                              ? Icons.notifications_active
+                              : Icons.notifications_none,
+                          color: isMarked
+                              ? (isReleased
+                                  ? Colors.greenAccent
+                                  : Colors.amber)
+                              : primaryColor,
+                          size: 22,
+                        ),
+                        onPressed: () => _toggleMark(news),
+                      ),
                       IconButton(
                         tooltip: isInWatchlist
                             ? 'في قائمة المتابعة'
@@ -451,7 +578,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // بطاقة الحالة الذكية
+  // بطاقة الحالة الذكية (بدون تغيير)
   // ══════════════════════════════════════════════════════════════
   Widget _buildStatusCard(NewsProgress p, Color primaryColor) {
     if (p.running) {
@@ -634,7 +761,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // تبويب قائمة المتابعة
+  // تبويب قائمة المتابعة (بدون تغيير)
   // ══════════════════════════════════════════════════════════════
   Widget _buildWatchlistTab(Color primaryColor) {
     if (_watchlist.isEmpty) {
