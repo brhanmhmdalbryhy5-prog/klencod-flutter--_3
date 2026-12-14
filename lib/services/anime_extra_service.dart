@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../models/anime.dart';
 import '../models/anime_extra.dart';
@@ -14,12 +17,32 @@ class AnimeExtraService {
     'User-Agent': 'AnimeMemoryApp/1.0 (Flutter)',
   };
 
-  // 🆕 Rate Limiting: 90 طلب/دقيقة = طلب كل ~750ms
   static DateTime _lastRequest =
       DateTime.fromMillisecondsSinceEpoch(0);
   static const Duration _minRequestGap =
       Duration(milliseconds: 750);
   static Future<void> _queue = Future.value();
+
+  // 🆕 تنزيل صورة محلياً
+  Future<String?> _downloadImage(String url, String prefix) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/anime_${prefix}_images');
+      if (!await folder.exists()) await folder.create(recursive: true);
+      final fileName =
+          '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(9999)}.jpg';
+      final file = File('${folder.path}/$fileName');
+      final resp = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+      if (resp.statusCode != 200) return null;
+      if (resp.bodyBytes.length < 500) return null;
+      await file.writeAsBytes(resp.bodyBytes);
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<Map<String, dynamic>?> _gql(
     String query, [
@@ -62,7 +85,6 @@ class AnimeExtraService {
     }
   }
 
-  // 🆕 المتغيرات مع النوع الديناميكي
   Map<String, dynamic> _vars(Anime anime) {
     final gqlType = anime.isManga ? 'MANGA' : 'ANIME';
     if (anime.idMal != null) {
@@ -71,9 +93,8 @@ class AnimeExtraService {
     return {'search': anime.title, 'type': gqlType};
   }
 
-  // ══════════ TRAILER ══════════
   Future<AnimeTrailer?> fetchTrailer(Anime anime) async {
-    if (anime.isManga) return null; // المانغا لا إعلان لها
+    if (anime.isManga) return null;
 
     const q = r'''
     query($idMal: Int, $search: String, $type: MediaType) {
@@ -93,9 +114,11 @@ class AnimeExtraService {
     );
   }
 
-  // ══════════ RECOMMENDATIONS (موسّع) ══════════
+  // 🆕 fetchRecommendations — ينزّل الصور تلقائياً
   Future<List<RecommendationItem>> fetchRecommendations(
-      Anime anime) async {
+    Anime anime, {
+    bool downloadImages = true, // 🆕
+  }) async {
     const q = r'''
     query($idMal: Int, $search: String, $type: MediaType) {
       Media(idMal: $idMal, search: $search, type: $type) {
@@ -143,11 +166,21 @@ class AnimeExtraService {
         studios = studioNodes.first['name']?.toString();
       }
 
+      final imageUrl =
+          m['coverImage']?['extraLarge'] ?? m['coverImage']?['large'];
+
+      // 🆕 تنزيل الصورة
+      String? imagePath;
+      if (downloadImages && imageUrl != null) {
+        imagePath =
+            await _downloadImage(imageUrl.toString(), 'rec');
+      }
+
       result.add(RecommendationItem(
         malId: (m['idMal'] as num?)?.toInt() ?? 0,
         title: title.toString(),
-        imageUrl: m['coverImage']?['extraLarge'] ??
-            m['coverImage']?['large'],
+        imageUrl: imageUrl,
+        imagePath: imagePath, // 🆕
         bannerUrl: m['bannerImage'],
         format: m['format'],
         episodes: (m['episodes'] as num?)?.toInt(),
@@ -169,10 +202,11 @@ class AnimeExtraService {
     return result;
   }
 
-  // 🆕 جلب تفاصيل كاملة مع الشخصيات (لصفحة المعاينة)
+  // 🆕 fetchFullMediaDetails — ينزّل الصورة
   Future<RecommendationItem?> fetchFullMediaDetails({
     required int idMal,
-    required String type, // 'ANIME' أو 'MANGA'
+    required String type,
+    bool downloadImages = true, // 🆕
   }) async {
     const q = r'''
     query($idMal: Int, $type: MediaType) {
@@ -215,7 +249,6 @@ class AnimeExtraService {
       studios = studioNodes.first['name']?.toString();
     }
 
-    // 🆕 استخراج الشخصيات
     final characters = <Map<String, dynamic>>[];
     final charNodes = m['characters']?['nodes'] as List? ?? [];
     for (final c in charNodes) {
@@ -229,11 +262,20 @@ class AnimeExtraService {
       }
     }
 
+    final imageUrl =
+        m['coverImage']?['extraLarge'] ?? m['coverImage']?['large'];
+
+    String? imagePath;
+    if (downloadImages && imageUrl != null) {
+      imagePath =
+          await _downloadImage(imageUrl.toString(), 'rec');
+    }
+
     return RecommendationItem(
       malId: (m['idMal'] as num?)?.toInt() ?? 0,
       title: title.toString(),
-      imageUrl: m['coverImage']?['extraLarge'] ??
-          m['coverImage']?['large'],
+      imageUrl: imageUrl,
+      imagePath: imagePath, // 🆕
       bannerUrl: m['bannerImage'],
       format: m['format'],
       episodes: (m['episodes'] as num?)?.toInt(),
@@ -250,11 +292,10 @@ class AnimeExtraService {
       status: m['status']?.toString(),
       seasonYear: (m['seasonYear'] as num?)?.toInt(),
       studios: studios,
-      characters: characters, // 🆕
+      characters: characters,
     );
   }
 
-  // ══════════ CHARACTER DETAILS ══════════
   Future<CharacterDetail?> fetchCharacterDetails(
       int characterId) async {
     const q = r'''
@@ -299,7 +340,6 @@ class AnimeExtraService {
     );
   }
 
-  // ══════════ CHARACTER DETAILS BY ANIME + CHAR INDEX ══════════
   Future<int?> fetchCharacterIdByAnime(
       Anime anime, String characterName) async {
     const q = r'''
@@ -322,9 +362,11 @@ class AnimeExtraService {
     return null;
   }
 
-  // ══════════ WEEKLY AIRING SCHEDULE ══════════
-  Future<List<AiringItem>> fetchWeeklySchedule(
-      {Set<int>? onlyMalIds}) async {
+  // 🆕 fetchWeeklySchedule — ينزّل الصور تلقائياً
+  Future<List<AiringItem>> fetchWeeklySchedule({
+    Set<int>? onlyMalIds,
+    bool downloadImages = true, // 🆕
+  }) async {
     final now = DateTime.now();
     final monday = now.subtract(Duration(days: now.weekday - 1));
     final start = DateTime(monday.year, monday.month, monday.day);
@@ -349,8 +391,7 @@ class AnimeExtraService {
       'start': start.millisecondsSinceEpoch ~/ 1000,
       'end': end.millisecondsSinceEpoch ~/ 1000,
     });
-    final list =
-        d?['Page']?['airingSchedules'] as List? ?? [];
+    final list = d?['Page']?['airingSchedules'] as List? ?? [];
     final result = <AiringItem>[];
 
     for (final s in list) {
@@ -366,10 +407,20 @@ class AnimeExtraService {
       final title =
           t?['english'] ?? t?['romaji'] ?? t?['native'] ?? '';
 
+      final imageUrl = m['coverImage']?['large'];
+
+      // 🆕 تنزيل الصورة
+      String? imagePath;
+      if (downloadImages && imageUrl != null) {
+        imagePath =
+            await _downloadImage(imageUrl.toString(), 'weekly');
+      }
+
       result.add(AiringItem(
         mediaId: malId,
         title: title.toString(),
-        imageUrl: m['coverImage']?['large'],
+        imageUrl: imageUrl,
+        imagePath: imagePath, // 🆕
         episode: (s['episode'] as num?)?.toInt() ?? 0,
         airingAt: DateTime.fromMillisecondsSinceEpoch(
             (s['airingAt'] as num).toInt() * 1000),
@@ -378,10 +429,10 @@ class AnimeExtraService {
     return result;
   }
 
-  // ══════════ ADVANCED SEARCH (يدعم ANIME + MANGA) ══════════
   Future<List<RecommendationItem>> advancedSearch(
     SearchFilters f, {
     int page = 1,
+    bool downloadImages = false,
   }) async {
     final vars = <String, dynamic>{
       'page': page,
@@ -432,17 +483,25 @@ class AnimeExtraService {
           t?['english'] ?? t?['romaji'] ?? t?['native'] ?? '';
 
       String? studios;
-      final studioNodes =
-          m['studios']?['nodes'] as List? ?? [];
+      final studioNodes = m['studios']?['nodes'] as List? ?? [];
       if (studioNodes.isNotEmpty) {
         studios = studioNodes.first['name']?.toString();
+      }
+
+      final imageUrl =
+          m['coverImage']?['extraLarge'] ?? m['coverImage']?['large'];
+
+      String? imagePath;
+      if (downloadImages && imageUrl != null) {
+        imagePath =
+            await _downloadImage(imageUrl.toString(), 'rec');
       }
 
       result.add(RecommendationItem(
         malId: (m['idMal'] as num?)?.toInt() ?? 0,
         title: title.toString(),
-        imageUrl: m['coverImage']?['extraLarge'] ??
-            m['coverImage']?['large'],
+        imageUrl: imageUrl,
+        imagePath: imagePath,
         bannerUrl: m['bannerImage'],
         format: m['format'],
         episodes: (m['episodes'] as num?)?.toInt(),
