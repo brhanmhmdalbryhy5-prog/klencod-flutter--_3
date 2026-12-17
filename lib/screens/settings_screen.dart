@@ -22,7 +22,6 @@ import 'weekly_schedule_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
-
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -33,7 +32,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool autoFetchEnabled = false;
   bool isCompressing = false;
   bool isClassifying = false;
-
   int _markedCount = 0;
 
   String _continueLayout = 'list';
@@ -62,7 +60,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-
     int markedCount = 0;
     try {
       final marked = await MarkedAnimeService().getAll();
@@ -74,17 +71,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       darkMode = prefs.getBool('isDarkMode') ?? true;
       autoDarkMode = prefs.getBool('auto_dark_mode') ?? false;
       autoFetchEnabled = prefs.getBool('auto_fetch_enabled') ?? false;
-
       _continueLayout = prefs.getString('continue_layout') ?? 'list';
       _continueLimit = prefs.getInt('continue_limit') ?? 5;
       _continueSort = prefs.getString('continue_sort') ?? 'newest';
       _continueSeasonOnly = prefs.getBool('continue_season_only') ?? false;
       _continueHideCompleted = prefs.getBool('continue_hide_completed') ?? false;
       _continueSelectedIds = prefs.getStringList('continue_selected_ids') ?? [];
-
       _cinematicEnabled = prefs.getBool('anime_cinematic_enabled') ?? false;
       _autoCompressVideos = prefs.getBool('auto_compress_videos') ?? false;
-
       _newsSource = prefs.getString('anime_news_source') ?? 'anilist';
       _markedCount = markedCount;
     });
@@ -92,13 +86,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveContinuePref(String key, dynamic value) async {
     final prefs = await SharedPreferences.getInstance();
-    if (value is String) {
-      await prefs.setString(key, value);
-    } else if (value is int) {
-      await prefs.setInt(key, value);
-    } else if (value is bool) {
-      await prefs.setBool(key, value);
-    }
+    if (value is String) await prefs.setString(key, value);
+    else if (value is int) await prefs.setInt(key, value);
+    else if (value is bool) await prefs.setBool(key, value);
     setState(() {});
     AppEvents.fire('continue_prefs_changed');
     AppEvents.fire('settings_changed');
@@ -154,14 +144,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Row(children: [
             const Icon(Icons.checklist, color: Colors.tealAccent),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text('اختر الأنميات (${inProgress.length})',
-                  style: const TextStyle(fontSize: 14)),
-            ),
+            Expanded(child: Text('اختر الأنميات (${inProgress.length})',
+                style: const TextStyle(fontSize: 14))),
           ]),
           content: SizedBox(
-            width: double.maxFinite,
-            height: 420,
+            width: double.maxFinite, height: 420,
             child: Column(children: [
               Row(children: [
                 TextButton(
@@ -171,40 +158,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }),
                   child: const Text('تحديد الكل'),
                 ),
-                TextButton(
-                  onPressed: () => setSt(() => selected.clear()),
-                  child: const Text('إلغاء التحديد'),
-                ),
+                TextButton(onPressed: () => setSt(() => selected.clear()),
+                    child: const Text('إلغاء التحديد')),
               ]),
               const Divider(color: Colors.white12),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: inProgress.length,
-                  itemBuilder: (ctx, i) {
-                    final a = inProgress[i];
-                    return CheckboxListTile(
-                      dense: true,
-                      title: Text(a.title.isEmpty ? 'بدون اسم' : a.title,
-                          style: const TextStyle(fontSize: 13),
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${a.watchedEpisodes}/${a.episodes == 0 ? "?" : a.episodes}',
-                          style: const TextStyle(fontSize: 11)),
-                      value: selected.contains(a.id),
-                      activeColor: primaryColorNotifier.value,
-                      onChanged: (v) => setSt(() {
-                        if (v == true) selected.add(a.id);
-                        else selected.remove(a.id);
-                      }),
-                    );
-                  },
-                ),
-              ),
+              Expanded(child: ListView.builder(
+                itemCount: inProgress.length,
+                itemBuilder: (ctx, i) {
+                  final a = inProgress[i];
+                  return CheckboxListTile(
+                    dense: true,
+                    title: Text(a.title.isEmpty ? 'بدون اسم' : a.title,
+                        style: const TextStyle(fontSize: 13),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${a.watchedEpisodes}/${a.episodes == 0 ? "?" : a.episodes}',
+                        style: const TextStyle(fontSize: 11)),
+                    value: selected.contains(a.id),
+                    activeColor: primaryColorNotifier.value,
+                    onChanged: (v) => setSt(() {
+                      if (v == true) selected.add(a.id); else selected.remove(a.id);
+                    }),
+                  );
+                },
+              )),
             ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             TextButton(onPressed: () => Navigator.pop(ctx, []),
-              child: const Text('تلقائي (الكل)', style: TextStyle(color: Colors.cyan))),
+                child: const Text('تلقائي (الكل)', style: TextStyle(color: Colors.cyan))),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: primaryColorNotifier.value),
               onPressed: () => Navigator.pop(ctx, selected.toList()),
@@ -232,9 +214,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 تحديد كمكتمل + تحديث date
-  // ══════════════════════════════════════════════════════════════
   Future<void> _markAnimesAsCompleted() async {
     final allAnimes = await storage.loadAnimes();
     final candidates = allAnimes.where((a) => a.status != 'مكتمل').toList();
@@ -256,14 +235,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Row(children: [
             const Icon(Icons.done_all, color: Colors.greenAccent),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text('تحديد الأنميات كمكتملة (${candidates.length})',
-                  style: const TextStyle(fontSize: 14)),
-            ),
+            Expanded(child: Text('تحديد الأنميات كمكتملة (${candidates.length})',
+                style: const TextStyle(fontSize: 14))),
           ]),
           content: SizedBox(
-            width: double.maxFinite,
-            height: 400,
+            width: double.maxFinite, height: 400,
             child: Column(children: [
               Row(children: [
                 TextButton(
@@ -273,32 +249,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }),
                   child: const Text('تحديد الكل'),
                 ),
-                TextButton(
-                  onPressed: () => setSt(() => selected.clear()),
-                  child: const Text('إلغاء التحديد'),
-                ),
+                TextButton(onPressed: () => setSt(() => selected.clear()),
+                    child: const Text('إلغاء التحديد')),
               ]),
               const Divider(color: Colors.white12),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: candidates.length,
-                  itemBuilder: (ctx, i) {
-                    final a = candidates[i];
-                    return CheckboxListTile(
-                      title: Text(a.title.isEmpty ? 'بدون اسم' : a.title,
-                          style: const TextStyle(fontSize: 13)),
-                      subtitle: Text('${a.watchedEpisodes}/${a.episodes == 0 ? "?" : a.episodes}',
-                          style: const TextStyle(fontSize: 11)),
-                      value: selected.contains(a.id),
-                      activeColor: primaryColorNotifier.value,
-                      onChanged: (v) => setSt(() {
-                        if (v == true) selected.add(a.id);
-                        else selected.remove(a.id);
-                      }),
-                    );
-                  },
-                ),
-              ),
+              Expanded(child: ListView.builder(
+                itemCount: candidates.length,
+                itemBuilder: (ctx, i) {
+                  final a = candidates[i];
+                  return CheckboxListTile(
+                    title: Text(a.title.isEmpty ? 'بدون اسم' : a.title,
+                        style: const TextStyle(fontSize: 13)),
+                    subtitle: Text('${a.watchedEpisodes}/${a.episodes == 0 ? "?" : a.episodes}',
+                        style: const TextStyle(fontSize: 11)),
+                    value: selected.contains(a.id),
+                    activeColor: primaryColorNotifier.value,
+                    onChanged: (v) => setSt(() {
+                      if (v == true) selected.add(a.id); else selected.remove(a.id);
+                    }),
+                  );
+                },
+              )),
             ]),
           ),
           actions: [
@@ -331,35 +302,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-
     if (confirm != true || !mounted) return;
 
     try {
       int updated = 0;
       for (final anime in allAnimes) {
         if (result.contains(anime.id)) {
-          if (anime.episodes > 0) {
-            anime.watchedEpisodes = anime.episodes;
-          }
-          anime.date = DateTime.now().toIso8601String(); // 🆕
+          if (anime.episodes > 0) anime.watchedEpisodes = anime.episodes;
+          anime.date = DateTime.now().toIso8601String();
           anime.status = 'مكتمل';
           updated++;
         }
       }
       final saved = await storage.saveAnimes(allAnimes);
       if (!mounted) return;
-
       if (saved) {
         AppEvents.fire('anime_completed');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ تم تحديد $updated أنمي كمكتمل.'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر حفظ التغييرات.')),
+          SnackBar(content: Text('✅ تم تحديد $updated أنمي كمكتمل.'), backgroundColor: Colors.green),
         );
       }
     } catch (e) {
@@ -378,7 +338,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required List<Widget> children,
   }) {
     final isExpanded = _expandedSections.contains(id);
-
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -393,33 +352,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           initiallyExpanded: isExpanded,
           onExpansionChanged: (value) {
             setState(() {
-              if (value) _expandedSections.add(id);
-              else _expandedSections.remove(id);
+              if (value) _expandedSections.add(id); else _expandedSections.remove(id);
             });
           },
           tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-          iconColor: color,
-          collapsedIconColor: color,
+          iconColor: color, collapsedIconColor: color,
           leading: Container(
-            width: 44,
-            height: 44,
+            width: 44, height: 44,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [color.withOpacity(0.3), color.withOpacity(0.1)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              gradient: LinearGradient(colors: [color.withOpacity(0.3), color.withOpacity(0.1)],
+                  begin: Alignment.topLeft, end: Alignment.bottomRight),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: color.withOpacity(0.5)),
             ),
             child: Icon(icon, color: color, size: 22),
           ),
           title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 16)),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
-          ),
+          subtitle: Padding(padding: const EdgeInsets.only(top: 4),
+              child: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11))),
           children: children,
         ),
       ),
@@ -446,7 +397,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (confirmed != true || !mounted) return;
     }
-
     await Navigator.push(context, MaterialPageRoute(builder: (_) => BackupProgressScreen(isRestore: restore)));
   }
 
@@ -470,7 +420,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (ok != true || !mounted) return;
     }
-
     await Navigator.push(context, MaterialPageRoute(builder: (_) => BackupProgressScreen(isRestore: restore)));
   }
 
@@ -478,7 +427,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (isClassifying) return;
     final animes = await storage.loadAnimes();
     final toCheck = animes.where((a) => a.parentId == null).toList();
-
     if (toCheck.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مكتبتك فارغة.')));
@@ -490,11 +438,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF1B1F28),
         title: const Text('فرز الأفلام تلقائياً'),
-        content: Text(
-          'سيقوم التطبيق بفحص ${toCheck.length} أنمي عبر الإنترنت لتحديد إذا كان فيلماً مستقلاً أو مسلسلاً.\n\n'
-          'الأفلام المستقلة ستنتقل تلقائياً إلى تبويب "أفلام".\n\n'
-          '⚠️ قد تستغرق العملية عدة دقائق حسب سرعة الإنترنت.',
-        ),
+        content: Text('سيقوم التطبيق بفحص ${toCheck.length} أنمي عبر الإنترنت لتحديد إذا كان فيلماً مستقلاً أو مسلسلاً.\n\nالأفلام المستقلة ستنتقل تلقائياً إلى تبويب "أفلام".\n\n⚠️ قد تستغرق العملية عدة دقائق حسب سرعة الإنترنت.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
           FilledButton(
@@ -525,18 +469,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ValueListenableBuilder<String>(
               valueListenable: currentNotifier,
               builder: (context, value, _) => Text(value,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-                maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
             ),
             const SizedBox(height: 12),
             ValueListenableBuilder<double>(
               valueListenable: progressNotifier,
               builder: (context, value, _) => ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: value, minHeight: 10, backgroundColor: Colors.white12,
-                  valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value),
-                ),
+                child: LinearProgressIndicator(value: value, minHeight: 10, backgroundColor: Colors.white12,
+                    valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value)),
               ),
             ),
           ]),
@@ -553,7 +495,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final anime = toCheck[i];
         progressNotifier.value = (i + 1) / toCheck.length;
         currentNotifier.value = '(${i + 1}/${toCheck.length}) ${anime.title}';
-
         try {
           final data = await apiService.fetchAnimeData(anime.title, skipTranslation: true, mediaType: anime.mediaType);
           final fetchedFormat = data['format'] as String?;
@@ -569,11 +510,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
           await storage.saveAnimes(animes);
           await Future.delayed(const Duration(milliseconds: 600));
-        } catch (_) {
-          failed++;
-        }
+        } catch (_) { failed++; }
       }
-
       dialogClosed = true;
       if (mounted) Navigator.pop(context);
 
@@ -583,23 +521,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext) => AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Text('نتيجة الفرز'),
-          content: Text(
-            '🎬 تم تصنيف $classifiedMovies كفيلم مستقل.\n'
-            '📺 تم تصنيف $classifiedSeries كمسلسل.\n'
-            '❌ فشل تصنيف $failed أنمي.\n\n'
-            '💡 الأفلام ظهرت الآن في تبويب "أفلام".',
-            style: const TextStyle(height: 1.8),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('حسنًا'))
-          ],
+          content: Text('🎬 تم تصنيف $classifiedMovies كفيلم مستقل.\n📺 تم تصنيف $classifiedSeries كمسلسل.\n❌ فشل تصنيف $failed أنمي.\n\n💡 الأفلام ظهرت الآن في تبويب "أفلام".',
+              style: const TextStyle(height: 1.8)),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('حسنًا'))],
         ),
       );
     } catch (e) {
       if (!dialogClosed && mounted) Navigator.pop(context);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
     } finally {
       if (mounted) setState(() => isClassifying = false);
     }
@@ -609,7 +538,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (isCompressing) return;
     final animes = await storage.loadAnimes();
     final videosCount = animes.where((a) => a.videoPath != null && a.videoPath!.isNotEmpty).length;
-
     if (videosCount == 0) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد فيديوهات لضغطها.')));
@@ -652,8 +580,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ValueListenableBuilder<String>(
               valueListenable: progressNotifier,
               builder: (context, value, _) => Text(value,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-                maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
             ),
             const SizedBox(height: 12),
             ValueListenableBuilder<double>(
@@ -661,7 +589,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               builder: (context, value, _) => ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: LinearProgressIndicator(value: value, minHeight: 10, backgroundColor: Colors.white12,
-                  valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value)),
+                    valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value)),
               ),
             ),
           ]),
@@ -678,7 +606,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           progressNotifier.value = '($current/$total) $title';
         },
       );
-
       dialogClosed = true;
       if (mounted) Navigator.pop(context);
 
@@ -688,23 +615,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext) => AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Text('نتيجة الضغط'),
-          content: Text(
-            '✅ تم ضغط: ${result.compressed} فيديو\n'
-            '⏭️ تم تخطي: ${result.skipped}\n'
-            '❌ فشل: ${result.failed}\n\n'
-            '💾 تم توفير: ${result.savedFormatted}',
-            style: const TextStyle(height: 1.8),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('حسنًا'))
-          ],
+          content: Text('✅ تم ضغط: ${result.compressed} فيديو\n⏭️ تم تخطي: ${result.skipped}\n❌ فشل: ${result.failed}\n\n💾 تم توفير: ${result.savedFormatted}',
+              style: const TextStyle(height: 1.8)),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('حسنًا'))],
         ),
       );
     } catch (e) {
       if (!dialogClosed && mounted) Navigator.pop(context);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
     } finally {
       if (mounted) setState(() => isCompressing = false);
     }
@@ -718,21 +636,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('تصدير المكتبة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           _exportOption(icon: Icons.picture_as_pdf, color: Colors.redAccent, title: 'PDF احترافي',
-            subtitle: 'كتالوج قابل للطباعة', onTap: () => Navigator.pop(dialogContext, 'pdf')),
+              subtitle: 'كتالوج قابل للطباعة', onTap: () => Navigator.pop(dialogContext, 'pdf')),
           const SizedBox(height: 8),
           _exportOption(icon: Icons.table_chart, color: Colors.greenAccent, title: 'CSV (Excel)',
-            subtitle: 'جدول بيانات قابل للتعديل', onTap: () => Navigator.pop(dialogContext, 'csv')),
+              subtitle: 'جدول بيانات قابل للتعديل', onTap: () => Navigator.pop(dialogContext, 'csv')),
           const SizedBox(height: 8),
           _exportOption(icon: Icons.code, color: Colors.blueAccent, title: 'Markdown',
-            subtitle: 'للمدونات والمواقع', onTap: () => Navigator.pop(dialogContext, 'md')),
+              subtitle: 'للمدونات والمواقع', onTap: () => Navigator.pop(dialogContext, 'md')),
         ]),
       ),
     );
-
     if (choice == null || !mounted) return;
 
     showDialog(context: context, barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()));
+        builder: (_) => const Center(child: CircularProgressIndicator()));
 
     final exportService = ExportService();
     String result;
@@ -742,9 +659,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       else if (choice == 'csv') result = await exportService.exportAsCsv();
       else result = await exportService.exportAsMarkdown();
       success = true;
-    } catch (e) {
-      result = 'حدث خطأ: $e';
-    }
+    } catch (e) { result = 'حدث خطأ: $e'; }
 
     if (!mounted) return;
     Navigator.pop(context);
@@ -756,9 +671,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: const Color(0xFF1B1F28),
         title: const Text('نتيجة التصدير'),
         content: Text(result),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))
-        ],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا'))],
       ),
     );
   }
@@ -766,7 +679,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _exportOption({required IconData icon, required Color color, required String title, required String subtitle, required VoidCallback onTap}) {
     return Container(
       decoration: BoxDecoration(color: const Color(0xFF111318), borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.4))),
+          border: Border.all(color: color.withOpacity(0.4))),
       child: ListTile(
         onTap: onTap,
         leading: Icon(icon, color: color),
@@ -811,7 +724,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       },
     );
-
     if (selectedColor != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('primaryColorValue', selectedColor.value);
@@ -820,25 +732,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  // 🆕 اختيار الخط (10 خطوط)
   Future<void> _showFontPicker() async {
-    final fonts = ['Cairo', 'Tajawal', 'Almarai', 'Changa'];
     final selectedFont = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Text('اختر خط اسم الأنمي'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: fonts.map((font) {
-            return ListTile(
-              title: Text(font, style: TextStyle(fontFamily: font, color: Colors.white)),
-              trailing: fontNotifier.value == font ? const Icon(Icons.check, color: Colors.green) : null,
-              onTap: () => Navigator.pop(dialogContext, font),
-            );
-          }).toList()),
+          content: SizedBox(
+            width: double.maxFinite, height: 450,
+            child: ListView.builder(
+              itemCount: appFonts.length,
+              itemBuilder: (_, i) {
+                final font = appFonts[i];
+                return ListTile(
+                  title: Text(font, style: TextStyle(fontFamily: font, color: Colors.white, fontSize: 16)),
+                  trailing: fontNotifier.value == font ? const Icon(Icons.check, color: Colors.green) : null,
+                  onTap: () => Navigator.pop(dialogContext, font),
+                );
+              },
+            ),
+          ),
         );
       },
     );
-
     if (selectedFont != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('app_font', selectedFont);
@@ -859,14 +777,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             return GestureDetector(
               onTap: () => Navigator.pop(dialogContext, color),
               child: Container(width: 50, height: 50,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle,
-                  border: Border.all(color: titleColorNotifier.value == color ? Colors.white : Colors.transparent, width: 3))),
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle,
+                      border: Border.all(color: titleColorNotifier.value == color ? Colors.white : Colors.transparent, width: 3))),
             );
           }).toList()),
         );
       },
     );
-
     if (selectedColor != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('title_color', selectedColor.value);
@@ -888,13 +805,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (_) => AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Row(children: [
-            Icon(Icons.wifi_off, color: Colors.redAccent),
-            SizedBox(width: 8), Text('لا يوجد إنترنت')
+            Icon(Icons.wifi_off, color: Colors.redAccent), SizedBox(width: 8), Text('لا يوجد إنترنت')
           ]),
           content: const Text('يرجى تشغيل الاتصال بالإنترنت ثم المحاولة مرة أخرى.', style: TextStyle(height: 1.6)),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))
-          ],
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
         ),
       );
       return;
@@ -906,16 +820,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (_) => AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Row(children: [
-            Icon(Icons.wifi_off, color: Colors.orangeAccent),
-            SizedBox(width: 8), Text('انقطع الاتصال')
+            Icon(Icons.wifi_off, color: Colors.orangeAccent), SizedBox(width: 8), Text('انقطع الاتصال')
           ]),
-          content: Text(
-            'انقطع الإنترنت أثناء العملية.\n\n✅ نجح: $updated أنمي\n❌ فشل: $failed أنمي',
-            style: const TextStyle(height: 1.6),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))
-          ],
+          content: Text('انقطع الإنترنت أثناء العملية.\n\n✅ نجح: $updated أنمي\n❌ فشل: $failed أنمي', style: const TextStyle(height: 1.6)),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
         ),
       );
       return;
@@ -927,8 +835,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (_) => AlertDialog(
           backgroundColor: const Color(0xFF1B1F28),
           title: const Row(children: [
-            Icon(Icons.info_outline, color: Colors.amber),
-            SizedBox(width: 8), Text('نتيجة التحميل')
+            Icon(Icons.info_outline, color: Colors.amber), SizedBox(width: 8), Text('نتيجة التحميل')
           ]),
           content: SizedBox(
             width: double.maxFinite,
@@ -938,19 +845,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 12),
               const Text('الأنميات التي لم يتم العثور عليها:', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: failedNames.map((name) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Text('• $name', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  )).toList()),
-                ),
-              ),
+              Flexible(child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: failedNames.map((name) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text('• $name', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                )).toList()),
+              )),
             ]),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))
-          ],
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
         ),
       );
     } else {
@@ -964,9 +867,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final result = await action();
       if (mounted) await _showDownloadResult(result);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حدث خطأ: $e')));
     }
   }
 
@@ -1120,14 +1021,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _testNewsSource(String source) async {
     final name = source == 'anilist' ? 'AniList' : 'Kitsu';
     showDialog(context: context, barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        backgroundColor: const Color(0xFF1B1F28),
-        content: Row(children: [
-          const CircularProgressIndicator(),
-          const SizedBox(width: 16),
-          Expanded(child: Text('جارٍ اختبار $name...')),
-        ]),
-      ));
+        builder: (_) => AlertDialog(
+          backgroundColor: const Color(0xFF1B1F28),
+          content: Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 16),
+            Expanded(child: Text('جارٍ اختبار $name...')),
+          ]),
+        ));
 
     final error = await AnimeNewsService().testSource(source);
     if (!mounted) return;
@@ -1143,13 +1044,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(width: 8),
           Expanded(child: Text(ok ? '$name يعمل ✅' : '$name لا يستجيب ❌', style: const TextStyle(fontSize: 15))),
         ]),
-        content: Text(
-          ok ? 'المصدر $name يستجيب بشكل جيد ويمكن استخدامه لجلب الأخبار.' : 'سبب الفشل:\n$error',
-          style: const TextStyle(height: 1.6),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً')),
-        ],
+        content: Text(ok ? 'المصدر $name يستجيب بشكل جيد ويمكن استخدامه لجلب الأخبار.' : 'سبب الفشل:\n$error',
+            style: const TextStyle(height: 1.6)),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
       ),
     );
   }
@@ -1205,7 +1102,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-
     if (confirm != true || !mounted) return;
     final count = await apiService.clearAllGenres();
     if (!mounted) return;
@@ -1229,12 +1125,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final primaryColor = primaryColorNotifier.value;
-
     return ValueListenableBuilder<BulkDownloadProgress?>(
       valueListenable: bulkService.progress,
       builder: (context, progress, _) {
         final isDownloading = bulkService.isRunning && progress != null && !progress.isCompleted;
-
         return ListView(
           padding: const EdgeInsets.all(18),
           children: [
@@ -1246,7 +1140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.all(19),
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [primaryColor, primaryColor.withOpacity(0.3), const Color(0xFF202431)],
-                  begin: Alignment.topRight, end: Alignment.bottomLeft),
+                    begin: Alignment.topRight, end: Alignment.bottomLeft),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [BoxShadow(color: primaryColor.withOpacity(0.3), blurRadius: 20, spreadRadius: 3)],
               ),
@@ -1265,7 +1159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: primaryColor.withOpacity(0.5))),
+                    border: Border.all(color: primaryColor.withOpacity(0.5))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     const Icon(Icons.cloud_download, color: Colors.cyan, size: 24),
@@ -1273,67 +1167,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Expanded(child: Text(progress.status, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))
                   ]),
                   const SizedBox(height: 10),
-                  Text(progress.currentTitle, style: const TextStyle(color: Colors.white70, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(progress.currentTitle, style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 10),
                   ClipRRect(borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(value: progress.percentage, minHeight: 8, backgroundColor: Colors.white12,
-                      valueColor: AlwaysStoppedAnimation<Color>(primaryColor))),
+                      child: LinearProgressIndicator(value: progress.percentage, minHeight: 8, backgroundColor: Colors.white12,
+                          valueColor: AlwaysStoppedAnimation<Color>(primaryColor))),
                   const SizedBox(height: 10),
                   SizedBox(width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => bulkService.cancel(),
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, side: const BorderSide(color: Colors.redAccent)),
-                      icon: const Icon(Icons.stop_circle_outlined),
-                      label: const Text('إيقاف العملية'),
-                    ),
-                  ),
+                      child: OutlinedButton.icon(
+                        onPressed: () => bulkService.cancel(),
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, side: const BorderSide(color: Colors.redAccent)),
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        label: const Text('إيقاف العملية'),
+                      )),
                 ]),
               ),
               const SizedBox(height: 16),
             ],
 
             _buildSection(
-              id: 'customization',
-              title: 'التخصيص',
-              subtitle: 'المظهر والألوان والخطوط',
-              icon: Icons.palette_outlined,
-              color: primaryColor,
+              id: 'customization', title: 'التخصيص', subtitle: 'المظهر والألوان والخطوط',
+              icon: Icons.palette_outlined, color: primaryColor,
               children: [
                 _settingsTile(icon: Icons.dark_mode_outlined, color: primaryColor, title: 'الوضع الليلي التلقائي',
-                  subtitle: autoDarkMode ? 'مُفعّل (يتغير حسب وقت اليوم)' : 'معطّل',
-                  trailing: Switch(value: autoDarkMode, activeColor: primaryColor, onChanged: _toggleAutoDark), onTap: null),
+                    subtitle: autoDarkMode ? 'مُفعّل (يتغير حسب وقت اليوم)' : 'معطّل',
+                    trailing: Switch(value: autoDarkMode, activeColor: primaryColor, onChanged: _toggleAutoDark), onTap: null),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.palette_outlined, color: primaryColor, title: 'المظهر اليدوي',
-                  subtitle: darkMode ? 'الوضع الداكن' : 'الوضع الفاتح',
-                  trailing: Switch(value: darkMode, activeColor: primaryColor, onChanged: autoDarkMode ? null : _toggleTheme), onTap: null),
+                    subtitle: darkMode ? 'الوضع الداكن' : 'الوضع الفاتح',
+                    trailing: Switch(value: darkMode, activeColor: primaryColor, onChanged: autoDarkMode ? null : _toggleTheme), onTap: null),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.color_lens_outlined, color: primaryColor, title: 'لون التطبيق',
-                  subtitle: 'تغيير اللون الأساسي',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showColorPicker),
+                    subtitle: 'تغيير اللون الأساسي (100 لون)',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showColorPicker),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.font_download_outlined, color: primaryColor, title: 'خط اسم الأنمي',
-                  subtitle: 'اختيار الخط المفضل',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showFontPicker),
+                    subtitle: 'اختيار الخط المفضل (10 خطوط)',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showFontPicker),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.format_color_text, color: titleColorNotifier.value, title: 'لون اسم الأنمي',
-                  subtitle: 'تغيير لون النص',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showTitleColorPicker),
+                    subtitle: 'تغيير لون النص',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showTitleColorPicker),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.smart_toy, color: const Color(0xFF00BCD4), title: 'إعدادات الشخصية العائمة',
-                  subtitle: 'التحكم في شكل وحركة الأوتاكو العائم',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: () => showMangaSettingsDialog(context)),
+                    subtitle: 'التحكم في شكل وحركة الأوتاكو العائم',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: () => showMangaSettingsDialog(context)),
               ],
             ),
 
             _buildSection(
-              id: 'continue_watching',
-              title: 'استمر في المشاهدة',
-              subtitle: 'تخصيص عرض الأنميات قيد المشاهدة',
-              icon: Icons.play_circle_outline,
-              color: Colors.tealAccent,
+              id: 'continue_watching', title: 'استمر في المشاهدة', subtitle: 'تخصيص عرض الأنميات قيد المشاهدة',
+              icon: Icons.play_circle_outline, color: Colors.tealAccent,
               children: [
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Text('نمط العرض', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold))),
+                    child: Text('نمط العرض', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold))),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   _layoutChip('list', 'قائمة', Icons.view_agenda),
@@ -1345,29 +1233,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ]),
                 const SizedBox(height: 12),
                 ListTile(dense: true, title: const Text('عدد العناصر', style: TextStyle(fontSize: 13)),
-                  subtitle: const Text('5 أو 10 أو 15 أو الكل', style: TextStyle(fontSize: 11)),
-                  trailing: DropdownButton<int>(
-                    value: _continueLimit, dropdownColor: const Color(0xFF1B1F28),
-                    items: const [
-                      DropdownMenuItem(value: 5, child: Text('5')),
-                      DropdownMenuItem(value: 10, child: Text('10')),
-                      DropdownMenuItem(value: 15, child: Text('15')),
-                      DropdownMenuItem(value: 0, child: Text('الكل')),
-                    ],
-                    onChanged: (v) { if (v != null) { _saveContinuePref('continue_limit', v); setState(() => _continueLimit = v); } },
-                  ),
-                ),
+                    subtitle: const Text('5 أو 10 أو 15 أو الكل', style: TextStyle(fontSize: 11)),
+                    trailing: DropdownButton<int>(
+                      value: _continueLimit, dropdownColor: const Color(0xFF1B1F28),
+                      items: const [
+                        DropdownMenuItem(value: 5, child: Text('5')),
+                        DropdownMenuItem(value: 10, child: Text('10')),
+                        DropdownMenuItem(value: 15, child: Text('15')),
+                        DropdownMenuItem(value: 0, child: Text('الكل')),
+                      ],
+                      onChanged: (v) { if (v != null) { _saveContinuePref('continue_limit', v); setState(() => _continueLimit = v); } },
+                    )),
                 ListTile(dense: true, title: const Text('الترتيب', style: TextStyle(fontSize: 13)),
-                  subtitle: const Text('حسب الأحدث أو التقدم', style: TextStyle(fontSize: 11)),
-                  trailing: DropdownButton<String>(
-                    value: _continueSort, dropdownColor: const Color(0xFF1B1F28),
-                    items: const [
-                      DropdownMenuItem(value: 'newest', child: Text('الأحدث')),
-                      DropdownMenuItem(value: 'progress', child: Text('الأكثر تقدماً')),
-                    ],
-                    onChanged: (v) { if (v != null) { _saveContinuePref('continue_sort', v); setState(() => _continueSort = v); } },
-                  ),
-                ),
+                    subtitle: const Text('حسب الأحدث أو التقدم', style: TextStyle(fontSize: 11)),
+                    trailing: DropdownButton<String>(
+                      value: _continueSort, dropdownColor: const Color(0xFF1B1F28),
+                      items: const [
+                        DropdownMenuItem(value: 'newest', child: Text('الأحدث')),
+                        DropdownMenuItem(value: 'progress', child: Text('الأكثر تقدماً')),
+                      ],
+                      onChanged: (v) { if (v != null) { _saveContinuePref('continue_sort', v); setState(() => _continueSort = v); } },
+                    )),
                 SwitchListTile(
                   title: const Text('المواسم فقط', style: TextStyle(fontSize: 13)),
                   subtitle: const Text('إخفاء الأنمي الأصلي', style: TextStyle(fontSize: 11)),
@@ -1382,17 +1268,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 _settingsTile(icon: Icons.checklist, color: Colors.tealAccent, title: 'تخصيص الأنميات الظاهرة',
-                  subtitle: _continueSelectedIds.isEmpty ? 'تلقائي (كل الأنميات قيد المشاهدة)' : '${_continueSelectedIds.length} أنمي محدد يدوياً',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _openAnimeSelector),
+                    subtitle: _continueSelectedIds.isEmpty ? 'تلقائي (كل الأنميات قيد المشاهدة)' : '${_continueSelectedIds.length} أنمي محدد يدوياً',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _openAnimeSelector),
               ],
             ),
 
             _buildSection(
-              id: 'library_settings',
-              title: 'إعدادات المكتبة',
+              id: 'library_settings', title: 'إعدادات المكتبة',
               subtitle: 'عرض سينمائي، تحديد المكتملة، ضغط الفيديو',
-              icon: Icons.movie_creation_outlined,
-              color: Colors.deepPurpleAccent,
+              icon: Icons.movie_creation_outlined, color: Colors.deepPurpleAccent,
               children: [
                 SwitchListTile(
                   title: const Text('تفعيل العرض السينمائي', style: TextStyle(fontSize: 13)),
@@ -1402,8 +1286,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 _settingsTile(icon: Icons.done_all, color: Colors.greenAccent, title: 'تحديد أنميات كمكتملة',
-                  subtitle: 'تحديد مجموعة دفعة واحدة',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _markAnimesAsCompleted),
+                    subtitle: 'تحديد مجموعة دفعة واحدة',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _markAnimesAsCompleted),
                 const SizedBox(height: 10),
                 SwitchListTile(
                   title: const Text('ضغط تلقائي للفيديوهات', style: TextStyle(fontSize: 13)),
@@ -1413,75 +1297,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 _settingsTile(icon: Icons.compress, color: const Color(0xFF9C27B0), title: 'ضغط الفيديوهات يدوياً',
-                  subtitle: 'ضغط جميع الفيديوهات الآن',
-                  trailing: isCompressing
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: (isCompressing || isDownloading) ? null : _compressAllVideos),
+                    subtitle: 'ضغط جميع الفيديوهات الآن',
+                    trailing: isCompressing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: (isCompressing || isDownloading) ? null : _compressAllVideos),
               ],
             ),
 
             _buildSection(
-              id: 'downloads',
-              title: 'التحميل والتحديث',
-              subtitle: 'جلب البيانات والصور من الإنترنت',
-              icon: Icons.cloud_download_outlined,
-              color: const Color(0xFF3A91B5),
+              id: 'downloads', title: 'التحميل والتحديث', subtitle: 'جلب البيانات والصور من الإنترنت',
+              icon: Icons.cloud_download_outlined, color: const Color(0xFF3A91B5),
               children: [
                 _settingsTile(icon: Icons.sync, color: const Color(0xFFFF9F43), title: 'التحديث التلقائي عند فتح التطبيق',
-                  subtitle: autoFetchEnabled ? 'مُفعّل' : 'معطّل (التطبيق لا يعمل إلا بأمرك)',
-                  trailing: Switch(value: autoFetchEnabled, activeColor: primaryColor, onChanged: _toggleAutoFetch), onTap: null),
+                    subtitle: autoFetchEnabled ? 'مُفعّل' : 'معطّل (التطبيق لا يعمل إلا بأمرك)',
+                    trailing: Switch(value: autoFetchEnabled, activeColor: primaryColor, onChanged: _toggleAutoFetch), onTap: null),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.cloud_download_outlined, color: const Color(0xFF3A91B5), title: 'تحميل شامل',
-                  subtitle: 'بيانات + صور + مواسم + شخصيات',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startBulkDownload),
+                    subtitle: 'بيانات + صور + مواسم + شخصيات',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startBulkDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.groups_outlined, color: Colors.purpleAccent, title: 'تحميل المواسم والشخصيات فقط',
-                  subtitle: 'يجلب المواسم والأفلام دون تعديل بيانات الأنمي',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startSeasonsAndCharactersDownload),
+                    subtitle: 'يجلب المواسم والأفلام دون تعديل بيانات الأنمي',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startSeasonsAndCharactersDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.movie_filter_outlined, color: const Color(0xFFE67E22), title: 'جلب المواسم والأفلام فقط',
-                  subtitle: 'بدون شخصيات',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startSeasonsOnlyDownload),
+                    subtitle: 'بدون شخصيات',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startSeasonsOnlyDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.people_alt_outlined, color: Colors.purpleAccent, title: 'جلب شخصيات الأنمي فقط',
-                  subtitle: 'بدون مواسم',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startCharactersOnlyDownload),
+                    subtitle: 'بدون مواسم',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startCharactersOnlyDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.image_outlined, color: const Color(0xFF9B59B6), title: 'تحميل الصور المفقودة فقط',
-                  subtitle: 'يحمل الصور غير المحفوظة',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startImagesDownload),
+                    subtitle: 'يحمل الصور غير المحفوظة',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startImagesDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.auto_fix_high, color: const Color(0xFF00BFA5), title: 'تنشيط صور الشخصيات والمواسم',
-                  subtitle: 'يجلب كل صورة مفقودة لكل الأنميات والمواسم',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startMissingImagesDownload),
+                    subtitle: 'يجلب كل صورة مفقودة لكل الأنميات والمواسم',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startMissingImagesDownload),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.collections, color: const Color(0xFF00ACC1), title: 'جلب صور الأنمي (ملصقات)',
-                  subtitle: 'صور ترويجية لكل أنمي',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _startScenesDownload),
+                    subtitle: 'صور ترويجية لكل أنمي',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _startScenesDownload),
               ],
             ),
 
             _buildSection(
-              id: 'news',
-              title: 'أخبار الأنمي',
-              subtitle: 'الأنميات القادمة بمواعيد مؤكدة',
-              icon: Icons.newspaper,
-              color: Colors.cyan,
+              id: 'news', title: 'أخبار الأنمي', subtitle: 'الأنميات القادمة بمواعيد مؤكدة',
+              icon: Icons.newspaper, color: Colors.cyan,
               children: [
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.source, color: Colors.cyan, size: 20),
                   title: const Text('مصدر الأخبار', style: TextStyle(fontSize: 13)),
                   subtitle: Text(_newsSource == 'anilist' ? 'AniList (موصى به - مواعيد دقيقة)' : 'Kitsu (احتياطي)',
-                    style: const TextStyle(fontSize: 11)),
+                      style: const TextStyle(fontSize: 11)),
                   trailing: DropdownButton<String>(
                     value: _newsSource, dropdownColor: const Color(0xFF1B1F28), underline: const SizedBox(),
                     items: const [
@@ -1501,29 +1378,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(children: [
-                    Expanded(child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.cyan, side: const BorderSide(color: Colors.cyan),
-                        padding: const EdgeInsets.symmetric(vertical: 10)),
-                      icon: const Icon(Icons.check_circle_outline, size: 16),
-                      label: const Text('اختبار AniList', style: TextStyle(fontSize: 11)),
-                      onPressed: () => _testNewsSource('anilist'),
-                    )),
-                    const SizedBox(width: 8),
-                    Expanded(child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.purpleAccent, side: const BorderSide(color: Colors.purpleAccent),
-                        padding: const EdgeInsets.symmetric(vertical: 10)),
-                      icon: const Icon(Icons.check_circle_outline, size: 16),
-                      label: const Text('اختبار Kitsu', style: TextStyle(fontSize: 11)),
-                      onPressed: () => _testNewsSource('kitsu'),
-                    )),
-                  ]),
-                ),
+                    child: Row(children: [
+                      Expanded(child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.cyan, side: const BorderSide(color: Colors.cyan),
+                            padding: const EdgeInsets.symmetric(vertical: 10)),
+                        icon: const Icon(Icons.check_circle_outline, size: 16),
+                        label: const Text('اختبار AniList', style: TextStyle(fontSize: 11)),
+                        onPressed: () => _testNewsSource('anilist'),
+                      )),
+                      const SizedBox(width: 8),
+                      Expanded(child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.purpleAccent, side: const BorderSide(color: Colors.purpleAccent),
+                            padding: const EdgeInsets.symmetric(vertical: 10)),
+                        icon: const Icon(Icons.check_circle_outline, size: 16),
+                        label: const Text('اختبار Kitsu', style: TextStyle(fontSize: 11)),
+                        onPressed: () => _testNewsSource('kitsu'),
+                      )),
+                    ])),
                 const SizedBox(height: 12),
                 _settingsTile(icon: Icons.download, color: Colors.cyan, title: 'جلب أخبار الأنمي القادمة',
-                  subtitle: 'فقط الأنميات التي لها موعد رسمي مستقبلي',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: isDownloading ? null : _fetchAnimeNews),
+                    subtitle: 'فقط الأنميات التي لها موعد رسمي مستقبلي',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: isDownloading ? null : _fetchAnimeNews),
                 const SizedBox(height: 10),
                 _settingsTile(
                   icon: Icons.open_in_new, color: Colors.tealAccent, title: 'عرض صفحة الأخبار',
@@ -1531,17 +1407,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: _markedCount > 0
                       ? Row(mainAxisSize: MainAxisSize.min, children: [
                           Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.amber.withOpacity(0.5)),
-                            ),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.notifications_active, size: 12, color: Colors.amber),
-                              const SizedBox(width: 3),
-                              Text('$_markedCount', style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
-                            ]),
-                          ),
+                              decoration: BoxDecoration(
+                                  color: Colors.amber.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.amber.withOpacity(0.5))),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                const Icon(Icons.notifications_active, size: 12, color: Colors.amber),
+                                const SizedBox(width: 3),
+                                Text('$_markedCount', style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
+                              ])),
                           const SizedBox(width: 4),
                           const Icon(Icons.chevron_left, color: Colors.white38),
                         ])
@@ -1553,110 +1427,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.delete_sweep, color: Colors.redAccent, title: 'مسح الأخبار المحفوظة',
-                  subtitle: 'حذف كل الأنميات القادمة والصور',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAnimeNews),
+                    subtitle: 'حذف كل الأنميات القادمة والصور',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAnimeNews),
               ],
             ),
 
             _buildSection(
-              id: 'anime_tools',
-              title: 'أدوات الأنمي',
-              subtitle: 'جدول العرض والبحث حسب التصنيفات',
-              icon: Icons.auto_awesome,
-              color: Colors.deepPurpleAccent,
+              id: 'anime_tools', title: 'أدوات الأنمي', subtitle: 'جدول العرض والبحث حسب التصنيفات',
+              icon: Icons.auto_awesome, color: Colors.deepPurpleAccent,
               children: [
                 _settingsTile(icon: Icons.calendar_month, color: Colors.tealAccent, title: 'جدول الحلقات الأسبوعي',
-                  subtitle: 'مواعيد عرض الحلقات هذا الأسبوع',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const WeeklyScheduleScreen())); }),
+                    subtitle: 'مواعيد عرض الحلقات هذا الأسبوع (4 أوضاع)',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const WeeklyScheduleScreen())); }),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.tune, color: Colors.purpleAccent, title: 'محرك البحث المتقدم',
-                  subtitle: 'ابحث عن أنميات حسب التصنيفات والمواسم',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const AdvancedSearchScreen())); }),
+                    subtitle: 'ابحث عن أنميات حسب التصنيفات والمواسم',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const AdvancedSearchScreen())); }),
               ],
             ),
 
             _buildSection(
-              id: 'maintenance',
-              title: 'أدوات الصيانة والفرز',
-              subtitle: 'فحص، فرز، وتنظيف',
-              icon: Icons.build_circle_outlined,
-              color: const Color(0xFFF39C12),
+              id: 'maintenance', title: 'أدوات الصيانة والفرز', subtitle: 'فحص، فرز، وتنظيف',
+              icon: Icons.build_circle_outlined, color: const Color(0xFFF39C12),
               children: [
                 _settingsTile(icon: Icons.movie_filter, color: const Color(0xFFF39C12), title: 'فرز الأفلام تلقائياً',
-                  subtitle: 'يفحص كل الأنمي ويصنف الأفلام المستقلة في تبويب "أفلام"',
-                  trailing: isClassifying
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: (isClassifying || isDownloading) ? null : _autoClassifyMovies),
+                    subtitle: 'يفحص كل الأنمي ويصنف الأفلام المستقلة في تبويب "أفلام"',
+                    trailing: isClassifying ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: (isClassifying || isDownloading) ? null : _autoClassifyMovies),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.health_and_safety_outlined, color: Colors.tealAccent, title: 'فحص صحة البيانات',
-                  subtitle: 'تقرير شامل مع رسوم بيانية وإصلاح تلقائي',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const DataHealthScreen())); }),
+                    subtitle: 'تقرير شامل مع رسوم بيانية وإصلاح تلقائي',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const DataHealthScreen())); }),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.delete_sweep_outlined, color: const Color(0xFFFF5A65), title: 'مسح جميع التصنيفات',
-                  subtitle: 'حذف التصنيفات من جميع الأنميات',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAllGenres),
+                    subtitle: 'حذف التصنيفات من جميع الأنميات',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _clearAllGenres),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.delete_outline, color: const Color(0xFFFFB74D), title: 'سلة المهملات',
-                  subtitle: 'استعادة الأنميات المحذوفة',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const TrashScreen())); }),
+                    subtitle: 'استعادة الأنميات المحذوفة',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const TrashScreen())); }),
               ],
             ),
 
             _buildSection(
-              id: 'backup',
-              title: 'النسخ الاحتياطي والتصدير',
-              subtitle: 'حماية بياناتك واسترجاعها',
-              icon: Icons.backup_outlined,
-              color: const Color(0xFF35B77A),
+              id: 'backup', title: 'النسخ الاحتياطي والتصدير', subtitle: 'حماية بياناتك واسترجاعها',
+              icon: Icons.backup_outlined, color: const Color(0xFF35B77A),
               children: [
                 _settingsTile(icon: Icons.backup_outlined, color: const Color(0xFF35B77A), title: 'إنشاء نسخة احتياطية شاملة',
-                  subtitle: 'كل شيء (بيانات + صور + شخصيات + مشاهد + فيديوهات + أخبار + تأشيرات)',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () => runBackupAction(restore: false)),
+                    subtitle: 'كل شيء (بيانات + صور + شخصيات + مشاهد + فيديوهات + أخبار + تأشيرات + إعدادات + تقييمات)',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () => runBackupAction(restore: false)),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.settings_backup_restore, color: const Color(0xFFFFC857), title: 'استعادة النسخة الشاملة',
-                  subtitle: 'استرجاع كل شيء',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () => runBackupAction(restore: true)),
+                    subtitle: 'استرجاع كل شيء',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () => runBackupAction(restore: true)),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.backup_outlined, color: const Color(0xFF2196F3), title: 'نسخة خفيفة',
-                  subtitle: 'بيانات + شخصيات + أغلفة (بدون فيديوهات)',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () => _runLiteBackup(restore: false)),
+                    subtitle: 'بيانات + شخصيات + أغلفة (بدون فيديوهات)',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () => _runLiteBackup(restore: false)),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.restore, color: const Color(0xFF03A9F4), title: 'استعادة النسخة الخفيفة',
-                  subtitle: 'استرجاع البيانات والأغلفة والشخصيات فقط',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: () => _runLiteBackup(restore: true)),
+                    subtitle: 'استرجاع البيانات والأغلفة والشخصيات فقط',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38),
+                    onTap: () => _runLiteBackup(restore: true)),
                 const SizedBox(height: 10),
                 _settingsTile(icon: Icons.ios_share, color: const Color(0xFF00BCD4), title: 'تصدير المكتبة',
-                  subtitle: 'PDF احترافي أو CSV (Excel) أو Markdown',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38),
-                  onTap: _showExportDialog),
+                    subtitle: 'PDF احترافي أو CSV (Excel) أو Markdown',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: _showExportDialog),
               ],
             ),
 
             _buildSection(
-              id: 'about',
-              title: 'حول التطبيق',
-              subtitle: 'معلومات وترخيص',
-              icon: Icons.info_outline,
-              color: const Color(0xFFFFC857),
+              id: 'about', title: 'حول التطبيق', subtitle: 'معلومات وترخيص',
+              icon: Icons.info_outline, color: const Color(0xFFFFC857),
               children: [
                 _settingsTile(icon: Icons.info_outline, color: const Color(0xFFFFC857), title: 'عن ذاكرة الأوتاكو',
-                  subtitle: 'معلومات عن التطبيق',
-                  trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: showAbout),
+                    subtitle: 'معلومات عن التطبيق',
+                    trailing: const Icon(Icons.chevron_left, color: Colors.white38), onTap: showAbout),
               ],
             ),
 
             const SizedBox(height: 20),
             const Center(child: Text('صُنع للأوتاكو، ليحفظ كل ذكرى.',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12))),
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12))),
             const SizedBox(height: 10),
           ],
         );
@@ -1687,16 +1547,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(color: const Color(0xFF111318), borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.3), width: 1)),
+          border: Border.all(color: color.withOpacity(0.3), width: 1)),
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: Container(width: 40, height: 40,
-          decoration: BoxDecoration(color: color.withOpacity(0.14), borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, color: color, size: 20)),
+            decoration: BoxDecoration(color: color.withOpacity(0.14), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: color, size: 20)),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
         subtitle: Padding(padding: const EdgeInsets.only(top: 3),
-          child: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 10))),
+            child: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 10))),
         trailing: trailing,
       ),
     );
