@@ -40,8 +40,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _selectionMode = false;
   final Set<String> _selectedAnimeIds = {};
   bool _cinematicEnabled = false;
-
-  // 🆕 فقط هذا الحقل (الباقي انتقل إلى ValueNotifiers داخل الدالة)
   bool _fetchingAllRecs = false;
 
   StreamSubscription? _eventSub;
@@ -74,6 +72,38 @@ class _LibraryScreenState extends State<LibraryScreen> {
     Color(0xFF741C2B), Color(0xFF247BA0), Color(0xFF8B65C6),
     Color(0xFFB87928), Color(0xFF27866F), Color(0xFFB34E68),
   ];
+
+  // 🆕 دالة الخطوط (10 خطوط)
+  TextStyle _fontStyle({
+    required double fontSize,
+    required Color color,
+    required FontWeight fontWeight,
+  }) {
+    switch (fontNotifier.value) {
+      case 'Cairo':
+        return GoogleFonts.cairo(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Tajawal':
+        return GoogleFonts.tajawal(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Almarai':
+        return GoogleFonts.almarai(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Changa':
+        return GoogleFonts.changa(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Noto Kufi Arabic':
+        return GoogleFonts.notoKufiArabic(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Amiri':
+        return GoogleFonts.amiri(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Reem Kufi':
+        return GoogleFonts.reemKufi(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'El Messiri':
+        return GoogleFonts.elMessiri(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Lemonada':
+        return GoogleFonts.lemonada(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      case 'Mada':
+        return GoogleFonts.mada(fontSize: fontSize, fontWeight: fontWeight, color: color);
+      default:
+        return TextStyle(fontSize: fontSize, fontWeight: fontWeight, color: color);
+    }
+  }
 
   @override
   void initState() {
@@ -168,20 +198,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const end = Offset.zero;
         const curve = Curves.easeInOutCubic;
         var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
-        return SlideTransition(position: animation.drive(tween),
-          child: FadeTransition(opacity: animation, child: child));
+        return SlideTransition(
+          position: animation.drive(tween),
+          child: FadeTransition(opacity: animation, child: child),
+        );
       },
       transitionDuration: const Duration(milliseconds: 400),
     );
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 جلب التوصيات للجميع بـ ValueNotifier (Progress حي)
-  // ══════════════════════════════════════════════════════════════
+  // 🆕 تحميل التوصيات للجميع مع ValueNotifier
   Future<void> _fetchAllRecommendations() async {
     if (_fetchingAllRecs) return;
     HapticFeedback.lightImpact();
-
     final allAnimes = await storage.loadAnimes();
     final missing = allAnimes
         .where((a) => !a.hasCachedRecommendations && a.title.trim().isNotEmpty)
@@ -190,10 +219,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (missing.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ كل الأعمال لديها توصيات محفوظة'),
-            backgroundColor: Colors.green,
-          ),
+          const SnackBar(content: Text('✅ كل الأعمال لديها توصيات محفوظة'), backgroundColor: Colors.green),
         );
       }
       return;
@@ -213,29 +239,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
           SizedBox(width: 8),
           Text('تحميل التوصيات للجميع'),
         ]),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('سيتم جلب التوصيات لـ ${missing.length} عمل.'),
-            const SizedBox(height: 10),
-            Text('⏱️ الوقت المتوقع: $estimateText',
-                style: const TextStyle(color: Colors.white70)),
-            const SizedBox(height: 6),
-            const Text('💾 سيتم حفظ كل توصية محلياً بعد نجاحها',
-                style: TextStyle(color: Colors.white70)),
-            const SizedBox(height: 6),
-            const Text('⚠️ يمكنك الإلغاء في أي وقت',
-                style: TextStyle(color: Colors.orange, fontSize: 12)),
-          ],
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('سيتم جلب التوصيات لـ ${missing.length} عمل.'),
+          const SizedBox(height: 10),
+          Text('⏱️ الوقت المتوقع: $estimateText', style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 6),
+          const Text('💾 سيتم حفظ كل توصية محلياً بعد نجاحها', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 6),
+          const Text('⚠️ يمكنك الإلغاء في أي وقت', style: TextStyle(color: Colors.orange, fontSize: 12)),
+        ]),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: primaryColorNotifier.value),
+            style: FilledButton.styleFrom(backgroundColor: primaryColorNotifier.value),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('ابدأ التحميل'),
           ),
@@ -245,7 +261,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     if (confirm != true) return;
 
-    // 🆕 ValueNotifiers للـ progress الحيّ
     final progressNotifier = ValueNotifier<int>(0);
     final totalNotifier = ValueNotifier<int>(missing.length);
     final titleNotifier = ValueNotifier<String>('');
@@ -285,20 +300,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
-                      value: totalNotifier.value > 0
-                          ? progress / totalNotifier.value
-                          : 0,
+                      value: totalNotifier.value > 0 ? progress / totalNotifier.value : 0,
                       minHeight: 10,
                       backgroundColor: Colors.white12,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                          primaryColorNotifier.value),
+                      valueColor: AlwaysStoppedAnimation<Color>(primaryColorNotifier.value),
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    '$progress / ${totalNotifier.value}',
-                    style: const TextStyle(color: Colors.white54, fontSize: 12),
-                  ),
+                  Text('$progress / ${totalNotifier.value}',
+                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
                 ],
               ),
             ),
@@ -306,15 +316,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ValueListenableBuilder<bool>(
               valueListenable: cancelNotifier,
               builder: (_, cancelled, __) => cancelled
-                  ? const Text(
-                      'سيتم الإلغاء بعد العمل الحالي...',
-                      style: TextStyle(color: Colors.orange, fontSize: 11),
-                    )
+                  ? const Text('سيتم الإلغاء بعد العمل الحالي...',
+                      style: TextStyle(color: Colors.orange, fontSize: 11))
                   : TextButton.icon(
                       onPressed: () => cancelNotifier.value = true,
                       icon: const Icon(Icons.cancel, color: Colors.redAccent),
-                      label: const Text('إلغاء',
-                          style: TextStyle(color: Colors.redAccent)),
+                      label: const Text('إلغاء', style: TextStyle(color: Colors.redAccent)),
                     ),
             ),
           ],
@@ -332,17 +339,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final anime = missing[i];
       titleNotifier.value = anime.title;
       try {
-        final recs = await service.fetchRecommendations(
-          anime,
-          downloadImages: true,
-        );
+        final recs = await service.fetchRecommendations(anime, downloadImages: true);
         if (recs.isNotEmpty) {
           final idx = allList.indexWhere((a) => a.id == anime.id);
           if (idx != -1) {
-            allList[idx].cachedRecommendations =
-                recs.map((r) => r.toMap()).toList();
-            allList[idx].recommendationsUpdatedAt =
-                DateTime.now().millisecondsSinceEpoch;
+            allList[idx].cachedRecommendations = recs.map((r) => r.toMap()).toList();
+            allList[idx].recommendationsUpdatedAt = DateTime.now().millisecondsSinceEpoch;
             await storage.saveAnimes(allList);
             successCount++;
           }
@@ -356,7 +358,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
 
     final wasCancelled = cancelNotifier.value;
-
     if (mounted) Navigator.pop(context);
     if (mounted) setState(() => _fetchingAllRecs = false);
 
@@ -381,7 +382,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('✅ هذا ${anime.isManga ? "العمل" : "الأنمي"} مكتمل بالفعل'),
-            duration: const Duration(seconds: 1)),
+              duration: const Duration(seconds: 1)),
         );
       }
       return;
@@ -423,9 +424,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(mini ? 8 : 10),
         onTap: isComplete ? null : () => _incrementWatched(anime),
-        child: Padding(padding: EdgeInsets.all(mini ? 6 : 8),
+        child: Padding(
+          padding: EdgeInsets.all(mini ? 6 : 8),
           child: Icon(isComplete ? Icons.check : Icons.add,
-            color: isComplete ? Colors.greenAccent : Colors.white, size: mini ? 16 : 18)),
+              color: isComplete ? Colors.greenAccent : Colors.white, size: mini ? 16 : 18),
+        ),
       ),
     );
   }
@@ -441,28 +444,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
           const Icon(Icons.star, color: Color(0xFFFFC857)),
           const SizedBox(width: 8),
           Expanded(child: Text('تقييم "${anime.title}"', style: const TextStyle(fontSize: 15),
-            maxLines: 1, overflow: TextOverflow.ellipsis)),
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(tempRating > 0 ? '${tempRating.toStringAsFixed(1)} / 10' : 'لم يتم التقييم',
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: primaryColorNotifier.value)),
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: primaryColorNotifier.value)),
           const SizedBox(height: 16),
           Slider(value: tempRating, min: 0, max: 10, divisions: 20,
-            label: tempRating.toStringAsFixed(1), activeColor: const Color(0xFFFFC857),
-            onChanged: (v) => setSt(() => tempRating = v)),
+              label: tempRating.toStringAsFixed(1), activeColor: const Color(0xFFFFC857),
+              onChanged: (v) => setSt(() => tempRating = v)),
           const SizedBox(height: 4),
           Wrap(spacing: 2, children: List.generate(10, (i) {
             final val = (i + 1).toDouble();
             return GestureDetector(onTap: () => setSt(() => tempRating = val),
-              child: Icon(tempRating >= val - 0.5 ? Icons.star : Icons.star_border,
-                color: const Color(0xFFFFC857), size: 22));
+                child: Icon(tempRating >= val - 0.5 ? Icons.star : Icons.star_border,
+                    color: const Color(0xFFFFC857), size: 22));
           })),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           if (anime.rating > 0)
             TextButton(onPressed: () => Navigator.pop(ctx, 0.0),
-              child: const Text('مسح التقييم', style: TextStyle(color: Colors.redAccent))),
+                child: const Text('مسح التقييم', style: TextStyle(color: Colors.redAccent))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: primaryColorNotifier.value),
             onPressed: () => Navigator.pop(ctx, tempRating),
@@ -497,8 +500,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFC857)),
           const SizedBox(width: 4),
           Text(anime.rating > 0 ? '${anime.rating.toStringAsFixed(1)} / 10' : 'قيّم',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
-              color: anime.rating > 0 ? Colors.white : Colors.white60)),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+                  color: anime.rating > 0 ? Colors.white : Colors.white60)),
         ]),
       ),
     );
@@ -694,10 +697,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: TextField(controller: fromYearController, keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'من', prefixIcon: Icon(Icons.calendar_today, size: 18)))),
+                  decoration: const InputDecoration(labelText: 'من', prefixIcon: Icon(Icons.calendar_today, size: 18)))),
               const SizedBox(width: 10),
               Expanded(child: TextField(controller: toYearController, keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'إلى', prefixIcon: Icon(Icons.calendar_today, size: 18)))),
+                  decoration: const InputDecoration(labelText: 'إلى', prefixIcon: Icon(Icons.calendar_today, size: 18)))),
             ]),
             const SizedBox(height: 16),
             const Text('التصنيفات', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white70)),
@@ -706,13 +709,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
               final selected = tempGenres.contains(genre);
               return FilterChip(
                 label: Text(genre, style: TextStyle(fontSize: 11, color: selected ? Colors.white : Colors.white70)),
-                selected: selected,
-                selectedColor: primaryColorNotifier.value,
+                selected: selected, selectedColor: primaryColorNotifier.value,
                 backgroundColor: const Color(0xFF111318),
                 side: BorderSide(color: selected ? primaryColorNotifier.value : Colors.white24),
                 onSelected: (v) => setDialogState(() {
-                  if (v) tempGenres.add(genre);
-                  else tempGenres.remove(genre);
+                  if (v) tempGenres.add(genre); else tempGenres.remove(genre);
                 }),
               );
             }).toList()),
@@ -769,19 +770,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
     Widget imageWidget;
     if (path != null && path.isNotEmpty) {
       imageWidget = Image.file(File(path),
-        width: compact ? double.infinity : 76, height: compact ? 160 : 96,
-        fit: BoxFit.cover, errorBuilder: (_, __, ___) => _imagePlaceholder(color, compact: compact));
+          width: compact ? double.infinity : 76, height: compact ? 160 : 96,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _imagePlaceholder(color, compact: compact));
     } else {
       imageWidget = _imagePlaceholder(color, compact: compact);
     }
     return ClipRRect(borderRadius: BorderRadius.circular(13),
-      child: Hero(tag: 'anime_image_${anime.id}', child: imageWidget));
+        child: Hero(tag: 'anime_image_${anime.id}', child: imageWidget));
   }
 
   Widget _imagePlaceholder(Color color, {bool compact = false}) {
     return Container(width: compact ? double.infinity : 76, height: compact ? 160 : 96,
-      decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(13)),
-      child: Icon(Icons.movie_creation_outlined, color: color, size: 32));
+        decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(13)),
+        child: Icon(Icons.movie_creation_outlined, color: color, size: 32));
   }
 
   void _onCardTap(Anime anime) {
@@ -798,10 +799,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _selectionCheckbox(Anime anime) {
     final isSelected = _selectedAnimeIds.contains(anime.id);
     return Container(width: 30, height: 30,
-      decoration: BoxDecoration(
-        color: isSelected ? primaryColorNotifier.value : Colors.black.withOpacity(0.7),
-        shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-      child: isSelected ? const Icon(Icons.check, color: Colors.white, size: 20) : null);
+        decoration: BoxDecoration(
+            color: isSelected ? primaryColorNotifier.value : Colors.black.withOpacity(0.7),
+            shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+        child: isSelected ? const Icon(Icons.check, color: Colors.white, size: 20) : null);
   }
 
   Future<void> moveToTrash(Anime anime) async {
@@ -828,7 +829,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (!mounted) return;
     if (saved) { AppEvents.fire('anime_deleted'); await loadAnimes(); }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(saved ? 'تم نقل العمل إلى السلة' : 'تعذر حفظ العملية')));
+        content: Text(saved ? 'تم نقل العمل إلى السلة' : 'تعذر حفظ العملية')));
   }
 
   Future<void> toggleFavorite(Anime anime) async {
@@ -844,8 +845,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (!mounted) return;
     if (saved) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(isFav ? '❤️ أضيف إلى المفضلة' : 'أزيل من المفضلة'),
-        duration: const Duration(milliseconds: 1000)));
+          content: Text(isFav ? '❤️ أضيف إلى المفضلة' : 'أزيل من المفضلة'),
+          duration: const Duration(milliseconds: 1000)));
     }
   }
 
@@ -863,27 +864,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
       await loadAnimes();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(wasMovie ? '📺 تم نقل "${anime.title}" إلى تبويب المسلسلات'
-            : '🎬 تم نقل "${anime.title}" إلى تبويب الأفلام'),
-        backgroundColor: wasMovie ? Colors.blue : Colors.orange,
-        duration: const Duration(seconds: 2),
-      ));
+          content: Text(wasMovie ? '📺 تم نقل "${anime.title}" إلى تبويب المسلسلات'
+              : '🎬 تم نقل "${anime.title}" إلى تبويب الأفلام'),
+          backgroundColor: wasMovie ? Colors.blue : Colors.orange,
+          duration: const Duration(seconds: 2)));
     }
   }
 
   Future<void> _fetchDataManually(Anime anime) async {
     if (anime.title.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('العمل لا يملك اسماً، لا يمكن البحث عنه.')));
+          const SnackBar(content: Text('العمل لا يملك اسماً، لا يمكن البحث عنه.')));
       return;
     }
     showDialog(context: context, barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()));
+        builder: (_) => const Center(child: CircularProgressIndicator()));
     final data = await apiService.fetchAnimeData(
-      anime.title,
-      downloadImages: true,
-      mediaType: anime.mediaType,
-    );
+      anime.title, downloadImages: true, mediaType: anime.mediaType);
     if (!mounted) return;
     Navigator.pop(context);
     final List<String> genres = data['genres'];
@@ -919,11 +916,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         await loadAnimes();
         AppEvents.fire('anime_edited');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم جلب البيانات والصور وحفظها محلياً!')));
+            const SnackBar(content: Text('تم جلب البيانات والصور وحفظها محلياً!')));
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لم يتم العثور على بيانات. تأكد من كتابة الاسم بالإنجليزية.')));
+          const SnackBar(content: Text('لم يتم العثور على بيانات. تأكد من كتابة الاسم بالإنجليزية.')));
     }
   }
 
@@ -939,10 +936,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           itemBuilder: (context, index) {
             final genre = allGenres[index];
             return CheckboxListTile(title: Text(genre), value: selected.contains(genre),
-              activeColor: primaryColorNotifier.value, checkColor: Colors.white,
-              onChanged: (value) => setDialogState(() {
-                if (value == true) selected.add(genre); else selected.remove(genre);
-              }));
+                activeColor: primaryColorNotifier.value, checkColor: Colors.white,
+                onChanged: (value) => setDialogState(() {
+                  if (value == true) selected.add(genre); else selected.remove(genre);
+                }));
           },
         )),
         actions: [
@@ -992,16 +989,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     }
                   },
                   child: Container(height: 145, width: double.infinity,
-                    decoration: BoxDecoration(color: const Color(0xFF111318),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: primaryColorNotifier.value)),
-                    clipBehavior: Clip.antiAlias,
-                    child: imagePath != null && File(imagePath!).existsSync()
-                        ? Image.file(File(imagePath!), fit: BoxFit.cover)
-                        : const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(Icons.add_photo_alternate_outlined, size: 36),
-                            SizedBox(height: 8), Text('اختيار صورة (اختياري)'),
-                          ])),
+                      decoration: BoxDecoration(color: const Color(0xFF111318),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: primaryColorNotifier.value)),
+                      clipBehavior: Clip.antiAlias,
+                      child: imagePath != null && File(imagePath!).existsSync()
+                          ? Image.file(File(imagePath!), fit: BoxFit.cover)
+                          : const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Icon(Icons.add_photo_alternate_outlined, size: 36),
+                              SizedBox(height: 8), Text('اختيار صورة (اختياري)'),
+                            ])),
                 ),
                 if (imagePath != null)
                   TextButton.icon(
@@ -1011,7 +1008,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 const SizedBox(height: 12),
                 TextField(controller: titleController,
-                  decoration: const InputDecoration(labelText: 'الاسم (اختياري)')),
+                    decoration: const InputDecoration(labelText: 'الاسم (اختياري)')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedMediaType, isExpanded: true,
@@ -1037,17 +1034,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: InputDecorator(
                     decoration: const InputDecoration(labelText: 'التصنيفات (اختياري)', suffixIcon: Icon(Icons.arrow_drop_down)),
                     child: Text(selectedGenres.isEmpty ? 'لم يتم اختيار تصنيف' : selectedGenres.join('، '),
-                      style: TextStyle(color: selectedGenres.isEmpty ? Colors.white38 : Colors.white)),
+                        style: TextStyle(color: selectedGenres.isEmpty ? Colors.white38 : Colors.white)),
                   ),
                 ),
                 const SizedBox(height: 10),
                 TextField(controller: characterController,
-                  decoration: const InputDecoration(labelText: 'الشخصية المفضلة (اختياري)')),
+                    decoration: const InputDecoration(labelText: 'الشخصية المفضلة (اختياري)')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String?>(
                   value: selectedFormat, isExpanded: true,
                   decoration: const InputDecoration(labelText: 'نوع العمل (اختياري)',
-                    helperText: 'الأفلام تظهر في تبويب "أفلام"'),
+                      helperText: 'الأفلام تظهر في تبويب "أفلام"'),
                   items: const [
                     DropdownMenuItem<String?>(value: null, child: Text('غير محدد')),
                     DropdownMenuItem<String?>(value: 'TV', child: Text('مسلسل تلفزيوني (TV)')),
@@ -1062,15 +1059,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(child: TextField(controller: episodesController, keyboardType: TextInputType.number,
-                    decoration: InputDecoration(labelText: isManga ? 'إجمالي الفصول' : 'إجمالي الحلقات'))),
+                      decoration: InputDecoration(labelText: isManga ? 'إجمالي الفصول' : 'إجمالي الحلقات'))),
                   const SizedBox(width: 10),
                   Expanded(child: TextField(controller: watchedController, keyboardType: TextInputType.number,
-                    decoration: InputDecoration(labelText: isManga ? 'قرأت' : 'شاهدت منها',
-                      prefixIcon: const Icon(Icons.play_arrow, size: 16)))),
+                      decoration: InputDecoration(labelText: isManga ? 'قرأت' : 'شاهدت منها',
+                          prefixIcon: const Icon(Icons.play_arrow, size: 16)))),
                 ]),
                 const SizedBox(height: 10),
                 TextField(controller: yearController, keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'سنة النزول')),
+                    decoration: const InputDecoration(labelText: 'سنة النزول')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: ['', 'مكتمل', 'أتابعه', 'مخطط له', 'متوقف'].contains(status) ? status : '',
@@ -1088,17 +1085,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 const SizedBox(height: 14),
                 Column(children: [
                   Text('تقييمك: ${rating.toStringAsFixed(1)} / 10',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: primaryColorNotifier.value, fontSize: 16)),
+                      style: TextStyle(fontWeight: FontWeight.bold, color: primaryColorNotifier.value, fontSize: 16)),
                   Slider(value: rating, min: 0, max: 10, divisions: 20,
-                    label: rating.toStringAsFixed(1), activeColor: const Color(0xFFFFC857),
-                    onChanged: (value) => setDialogState(() => rating = value)),
+                      label: rating.toStringAsFixed(1), activeColor: const Color(0xFFFFC857),
+                      onChanged: (value) => setDialogState(() => rating = value)),
                 ]),
                 const SizedBox(height: 10),
                 TextField(controller: summaryController, maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'ملخص القصة (اختياري)')),
+                    decoration: const InputDecoration(labelText: 'ملخص القصة (اختياري)')),
                 const SizedBox(height: 10),
                 TextField(controller: memoryController, maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'ذكرياتك (اختياري)')),
+                    decoration: const InputDecoration(labelText: 'ذكرياتك (اختياري)')),
               ]),
             )),
             actions: [
@@ -1149,7 +1146,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (!mounted) return;
         AppEvents.fire('anime_edited');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم حفظ التعديلات')));
+            const SnackBar(content: Text('تم حفظ التعديلات')));
       }
     } finally {
       titleController.dispose();
@@ -1162,25 +1159,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  // 🆕 عنوان مع دعم 10 خطوط
   Widget _buildAnimeTitle(String title, {double fontSize = 16, bool lightText = false}) {
-    final fontName = fontNotifier.value;
     final titleColor = titleColorNotifier.value;
-    TextStyle textStyle;
-    if (fontName == 'Cairo') {
-      textStyle = GoogleFonts.cairo(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
-    } else if (fontName == 'Tajawal') {
-      textStyle = GoogleFonts.tajawal(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
-    } else if (fontName == 'Almarai') {
-      textStyle = GoogleFonts.almarai(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
-    } else if (fontName == 'Changa') {
-      textStyle = GoogleFonts.changa(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
-    } else {
-      textStyle = TextStyle(fontSize: fontSize, fontWeight: FontWeight.w900, color: lightText ? Colors.white : titleColor);
-    }
+    final color = lightText ? Colors.white : titleColor;
+    final style = _fontStyle(fontSize: fontSize, color: color, fontWeight: FontWeight.w900);
     return Text(
       title.trim().isEmpty ? 'عمل بدون اسم' : title,
       maxLines: 2, overflow: TextOverflow.ellipsis,
-      style: textStyle.copyWith(shadows: [const Shadow(color: Colors.black87, blurRadius: 10)]),
+      style: style.copyWith(shadows: [const Shadow(color: Colors.black87, blurRadius: 10)]),
     );
   }
 
@@ -1188,13 +1175,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (anime.episodes <= 0 || anime.watchedEpisodes <= 0) return const SizedBox.shrink();
     if (anime.isCompleted) {
       return Padding(padding: const EdgeInsets.only(top: 6),
-        child: Row(children: [
-          const Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
-          const SizedBox(width: 4),
-          Text('مكتمل (${anime.episodes})',
-            style: const TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
-        ]),
-      );
+          child: Row(children: [
+            const Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
+            const SizedBox(width: 4),
+            Text('مكتمل (${anime.episodes})',
+                style: const TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+          ]));
     }
     double progress = anime.watchedEpisodes / anime.episodes;
     final verb = anime.isManga ? 'قرأت' : 'شاهدت';
@@ -1202,11 +1188,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 6),
       LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: Colors.white12,
-        valueColor: AlwaysStoppedAnimation<Color>(onImage ? Colors.cyan : primaryColorNotifier.value),
-        borderRadius: BorderRadius.circular(4)),
+          valueColor: AlwaysStoppedAnimation<Color>(onImage ? Colors.cyan : primaryColorNotifier.value),
+          borderRadius: BorderRadius.circular(4)),
       const SizedBox(height: 4),
       Text('$verb ${anime.watchedEpisodes} من ${anime.episodes} $unit',
-        style: TextStyle(color: onImage ? Colors.white70 : Colors.white54, fontSize: 10)),
+          style: TextStyle(color: onImage ? Colors.white70 : Colors.white54, fontSize: 10)),
     ]);
   }
 
@@ -1218,23 +1204,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
         Wrap(spacing: 6, runSpacing: 4, children: [
           if (formatLabel.isNotEmpty)
             Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: color.withOpacity(0.4))),
-              child: Text(formatLabel, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold))),
+                decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: color.withOpacity(0.4))),
+                child: Text(formatLabel, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold))),
           if ((anime.studios ?? '').isNotEmpty)
             Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.business, size: 10, color: Colors.white54),
-                const SizedBox(width: 3),
-                Text(anime.studios!, style: const TextStyle(color: Colors.white70, fontSize: 9)),
-              ])),
+                decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.business, size: 10, color: Colors.white54),
+                  const SizedBox(width: 3),
+                  Text(anime.studios!, style: const TextStyle(color: Colors.white70, fontSize: 9)),
+                ])),
         ]),
       ],
       if (anime.summary.isNotEmpty) ...[
         const SizedBox(height: 6),
         Text(anime.summary, maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white38, fontSize: 10, height: 1.4)),
+            style: const TextStyle(color: Colors.white38, fontSize: 10, height: 1.4)),
       ],
     ]);
   }
@@ -1261,59 +1247,57 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+          border: Border.all(color: color.withOpacity(0.4), width: 1),
+          boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
       child: Stack(children: [
         InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () => _onCardTap(anime),
           child: Padding(padding: const EdgeInsets.all(12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _animeImage(anime, color),
-              const SizedBox(width: 12),
-              Expanded(child: Padding(padding: const EdgeInsets.only(top: 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Expanded(child: _buildAnimeTitle(anime.title)),
-                    const SizedBox(width: 6),
-                    _plusOneButton(anime, color),
-                  ]),
-                  const SizedBox(height: 4),
-                  _buildQuickRating(anime),
-                  const SizedBox(height: 4),
-                  _buildMediaTypeLabel(anime),
-                  const SizedBox(height: 4),
-                  Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(details, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ],
-                  if (anime.globalRating != null) ...[
-                    const SizedBox(height: 4),
-                    Row(children: [
-                      const Icon(Icons.public, size: 13, color: Colors.cyan),
-                      const SizedBox(width: 4),
-                      Text('${anime.globalRating!.toStringAsFixed(1)}',
-                        style: const TextStyle(fontSize: 11, color: Colors.cyan, fontWeight: FontWeight.bold)),
-                    ]),
-                  ],
-                  _buildFullDetails(anime, color),
-                  _buildProgressBar(anime),
-                  if (anime.favorite) ...[
-                    const SizedBox(height: 5),
-                    const Row(children: [
-                      Icon(Icons.favorite, size: 14, color: Color(0xFFFF5364)),
-                      SizedBox(width: 4),
-                      Text('في المفضلة', style: TextStyle(color: Color(0xFFFF5364), fontSize: 11)),
-                    ]),
-                  ],
-                ])),
-              ),
-              if (!_selectionMode) _animeMenu(anime),
-            ]),
-          ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _animeImage(anime, color),
+                const SizedBox(width: 12),
+                Expanded(child: Padding(padding: const EdgeInsets.only(top: 4),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: _buildAnimeTitle(anime.title)),
+                        const SizedBox(width: 6),
+                        _plusOneButton(anime, color),
+                      ]),
+                      const SizedBox(height: 4),
+                      _buildQuickRating(anime),
+                      const SizedBox(height: 4),
+                      _buildMediaTypeLabel(anime),
+                      const SizedBox(height: 4),
+                      Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                      if (details.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(details, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+                      ],
+                      if (anime.globalRating != null) ...[
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          const Icon(Icons.public, size: 13, color: Colors.cyan),
+                          const SizedBox(width: 4),
+                          Text('${anime.globalRating!.toStringAsFixed(1)}',
+                              style: const TextStyle(fontSize: 11, color: Colors.cyan, fontWeight: FontWeight.bold)),
+                        ]),
+                      ],
+                      _buildFullDetails(anime, color),
+                      _buildProgressBar(anime),
+                      if (anime.favorite) ...[
+                        const SizedBox(height: 5),
+                        const Row(children: [
+                          Icon(Icons.favorite, size: 14, color: Color(0xFFFF5364)),
+                          SizedBox(width: 4),
+                          Text('في المفضلة', style: TextStyle(color: Color(0xFFFF5364), fontSize: 11)),
+                        ]),
+                      ],
+                    ]))),
+                if (!_selectionMode) _animeMenu(anime),
+              ])),
         ),
         if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
       ]),
@@ -1325,8 +1309,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final formatLabel = _formatLabel(anime.format);
     return Container(
       decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+          border: Border.all(color: color.withOpacity(0.4), width: 1),
+          boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
       child: InkWell(
         borderRadius: BorderRadius.circular(15),
         onTap: () => _onCardTap(anime),
@@ -1335,38 +1319,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
             _animeImage(anime, color, compact: true),
             if (!_selectionMode)
               Positioned(top: 2, right: 2, child: Material(
-                color: Colors.black54, borderRadius: BorderRadius.circular(30),
-                child: SizedBox(width: 38, height: 38, child: _animeMenu(anime, light: true)),
-              )),
+                  color: Colors.black54, borderRadius: BorderRadius.circular(30),
+                  child: SizedBox(width: 38, height: 38, child: _animeMenu(anime, light: true)))),
             if (anime.favorite && !_selectionMode)
               const Positioned(left: 8, top: 8,
-                child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 19)),
+                  child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 19)),
             if (formatLabel.isNotEmpty)
               Positioned(left: 6, bottom: 6, child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
-                child: Text(formatLabel, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
-              )),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                  child: Text(formatLabel, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)))),
             if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
           ])),
           Padding(padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _buildAnimeTitle(anime.title, fontSize: 13),
-              const SizedBox(height: 2),
-              _buildMediaTypeLabel(anime, compact: true),
-              const SizedBox(height: 4),
-              Row(children: [_buildQuickRating(anime), const Spacer(), _plusOneButton(anime, color, mini: true)]),
-              const SizedBox(height: 2),
-              Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white54, fontSize: 11)),
-              if ((anime.studios ?? '').isNotEmpty) ...[
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _buildAnimeTitle(anime.title, fontSize: 13),
                 const SizedBox(height: 2),
-                Text('🎬 ${anime.studios}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white38, fontSize: 9)),
-              ],
-              _buildProgressBar(anime),
-            ])),
+                _buildMediaTypeLabel(anime, compact: true),
+                const SizedBox(height: 4),
+                Row(children: [_buildQuickRating(anime), const Spacer(), _plusOneButton(anime, color, mini: true)]),
+                const SizedBox(height: 2),
+                Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                if ((anime.studios ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text('🎬 ${anime.studios}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white38, fontSize: 9)),
+                ],
+                _buildProgressBar(anime),
+              ])),
         ]),
       ),
     );
@@ -1376,8 +1358,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final color = colors[anime.colorIndex.abs() % colors.length];
     return Container(
       decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
+          border: Border.all(color: color.withOpacity(0.4), width: 1),
+          boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 15, spreadRadius: 2)]),
       child: InkWell(
         borderRadius: BorderRadius.circular(15),
         onTap: () => _onCardTap(anime),
@@ -1388,19 +1370,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
               Positioned(top: 4, right: 4, child: Transform.scale(scale: 0.8, child: _selectionCheckbox(anime))),
           ])),
           Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _buildAnimeTitle(anime.title, fontSize: 11),
-              const SizedBox(height: 2),
-              _buildMediaTypeLabel(anime, compact: true),
-              if (anime.rating > 0) ...[
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _buildAnimeTitle(anime.title, fontSize: 11),
                 const SizedBox(height: 2),
-                Row(children: [
-                  const Icon(Icons.star, size: 12, color: Color(0xFFFFC857)),
-                  const SizedBox(width: 3),
-                  Text('${anime.rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 10)),
-                ]),
-              ],
-            ])),
+                _buildMediaTypeLabel(anime, compact: true),
+                if (anime.rating > 0) ...[
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    const Icon(Icons.star, size: 12, color: Color(0xFFFFC857)),
+                    const SizedBox(width: 3),
+                    Text('${anime.rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 10)),
+                  ]),
+                ],
+              ])),
         ]),
       ),
     );
@@ -1416,131 +1398,58 @@ class _LibraryScreenState extends State<LibraryScreen> {
         margin: const EdgeInsets.only(bottom: 15),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.5),
-              blurRadius: 15,
-              spreadRadius: 2,
-            ),
-          ],
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 15, spreadRadius: 2)],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (imagePath != null && File(imagePath).existsSync())
-                Hero(
-                  tag: 'anime_image_${anime.id}',
-                  child: Image.file(File(imagePath), fit: BoxFit.cover),
-                )
-              else
-                Container(
-                  color: Colors.black26,
-                  child: const Icon(Icons.movie, size: 50, color: Colors.white24),
-                ),
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.transparent, Colors.black87, Colors.black],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0.3, 0.75, 1.0],
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 15,
-                left: 15,
-                right: 15,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      if (formatLabel.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            formatLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: _buildAnimeTitle(anime.title, fontSize: 18, lightText: true),
-                      ),
-                    ]),
-                    const SizedBox(height: 2),
-                    _buildMediaTypeLabel(anime),
-                    const SizedBox(height: 4),
-                    if ((anime.studios ?? '').isNotEmpty) ...[
-                      Text(
-                        '🎬 ${anime.studios}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                      const SizedBox(height: 4),
+          child: Stack(fit: StackFit.expand, children: [
+            if (imagePath != null && File(imagePath).existsSync())
+              Hero(tag: 'anime_image_${anime.id}', child: Image.file(File(imagePath), fit: BoxFit.cover))
+            else
+              Container(color: Colors.black26, child: const Icon(Icons.movie, size: 50, color: Colors.white24)),
+            Container(decoration: const BoxDecoration(gradient: LinearGradient(
+                colors: [Colors.transparent, Colors.black87, Colors.black],
+                begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.3, 0.75, 1.0]))),
+            Positioned(bottom: 15, left: 15, right: 15,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    if (formatLabel.isNotEmpty) ...[
+                      Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                          child: Text(formatLabel, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))),
+                      const SizedBox(width: 6),
                     ],
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
-                          ),
-                        ),
-                        _buildQuickRating(anime, lightText: true),
-                      ],
-                    ),
+                    Expanded(child: _buildAnimeTitle(anime.title, fontSize: 18, lightText: true)),
+                  ]),
+                  const SizedBox(height: 2),
+                  _buildMediaTypeLabel(anime),
+                  const SizedBox(height: 4),
+                  if ((anime.studios ?? '').isNotEmpty) ...[
+                    Text('🎬 ${anime.studios}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
                     const SizedBox(height: 4),
-                    Row(children: [
-                      Expanded(child: _buildProgressBar(anime, onImage: true)),
-                      _plusOneButton(anime, primaryColorNotifier.value),
-                    ]),
                   ],
-                ),
-              ),
-              if (!_selectionMode)
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Material(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(30),
-                    child: SizedBox(
-                      width: 38,
-                      height: 38,
-                      child: _animeMenu(anime, light: true),
-                    ),
-                  ),
-                ),
-              if (anime.favorite && !_selectionMode)
-                const Positioned(
-                  left: 10,
-                  top: 10,
-                  child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 22),
-                ),
-              if (_selectionMode)
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: _selectionCheckbox(anime),
-                ),
-            ],
-          ),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Expanded(child: Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                    _buildQuickRating(anime, lightText: true),
+                  ]),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Expanded(child: _buildProgressBar(anime, onImage: true)),
+                    _plusOneButton(anime, primaryColorNotifier.value),
+                  ]),
+                ])),
+            if (!_selectionMode)
+              Positioned(top: 10, right: 10, child: Material(
+                  color: Colors.black54, borderRadius: BorderRadius.circular(30),
+                  child: SizedBox(width: 38, height: 38, child: _animeMenu(anime, light: true)))),
+            if (anime.favorite && !_selectionMode)
+              const Positioned(left: 10, top: 10,
+                  child: Icon(Icons.favorite, color: Color(0xFFFF5364), size: 22)),
+            if (_selectionMode) Positioned(top: 10, left: 10, child: _selectionCheckbox(anime)),
+          ]),
         ),
       ),
     );
@@ -1552,44 +1461,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10)),
+          border: Border.all(color: Colors.white10)),
       child: Stack(children: [
         InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => _onCardTap(anime),
           child: Padding(padding: const EdgeInsets.all(8),
-            child: Row(children: [
-              ClipRRect(borderRadius: BorderRadius.circular(8),
-                child: Hero(tag: 'anime_image_${anime.id}',
-                  child: anime.imagePath != null && File(anime.imagePath!).existsSync()
-                      ? Image.file(File(anime.imagePath!), width: 50, height: 50, fit: BoxFit.cover)
-                      : Container(width: 50, height: 50, color: Colors.black26,
-                          child: const Icon(Icons.movie, size: 20, color: Colors.white24)))),
-              const SizedBox(width: 10),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _buildAnimeTitle(anime.title, fontSize: 13),
-                const SizedBox(height: 2),
-                _buildMediaTypeLabel(anime, compact: true),
-                const SizedBox(height: 3),
-                _buildQuickRating(anime),
-                const SizedBox(height: 3),
-                Row(children: [
-                  if (formatLabel.isNotEmpty) ...[
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
-                      child: Text(formatLabel, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.bold))),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(child: Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white54, fontSize: 10))),
-                ]),
+              child: Row(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(8),
+                    child: Hero(tag: 'anime_image_${anime.id}',
+                        child: anime.imagePath != null && File(anime.imagePath!).existsSync()
+                            ? Image.file(File(anime.imagePath!), width: 50, height: 50, fit: BoxFit.cover)
+                            : Container(width: 50, height: 50, color: Colors.black26,
+                                child: const Icon(Icons.movie, size: 20, color: Colors.white24)))),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _buildAnimeTitle(anime.title, fontSize: 13),
+                  const SizedBox(height: 2),
+                  _buildMediaTypeLabel(anime, compact: true),
+                  const SizedBox(height: 3),
+                  _buildQuickRating(anime),
+                  const SizedBox(height: 3),
+                  Row(children: [
+                    if (formatLabel.isNotEmpty) ...[
+                      Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                          child: Text(formatLabel, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.bold))),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(child: Text(anime.genre.isEmpty ? 'بدون تصنيف' : anime.genre,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white54, fontSize: 10))),
+                  ]),
+                ])),
+                const SizedBox(width: 6),
+                _plusOneButton(anime, color, mini: true),
+                if (!_selectionMode) _animeMenu(anime),
               ])),
-              const SizedBox(width: 6),
-              _plusOneButton(anime, color, mini: true),
-              if (!_selectionMode) _animeMenu(anime),
-            ]),
-          ),
         ),
         if (_selectionMode) Positioned(top: 8, right: 8, child: _selectionCheckbox(anime)),
       ]),
@@ -1666,7 +1574,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(color: const Color(0xFF1B1F28),
-            borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+              borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
           child: Row(children: [
             const Icon(Icons.sort, size: 19),
             const SizedBox(width: 8),
@@ -1678,7 +1586,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       const SizedBox(width: 10),
       Container(
         decoration: BoxDecoration(color: const Color(0xFF1B1F28),
-          borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+            borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
         child: IconButton(
           tooltip: 'تغيير العرض', onPressed: _cycleViewMode,
           icon: Icon(getViewIcon(), color: const Color(0xFFFFC857)),
@@ -1693,13 +1601,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
       decoration: BoxDecoration(color: Colors.white.withOpacity(0.05), borderRadius: BorderRadius.circular(18)),
       child: Row(children: [
         Container(width: 76, height: 96, margin: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(13))),
+            decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(13))),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(width: 150, height: 16, color: Colors.white.withOpacity(0.1)),
-            const SizedBox(height: 10),
-            Container(width: 100, height: 12, color: Colors.white.withOpacity(0.05)),
-          ])),
+            mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(width: 150, height: 16, color: Colors.white.withOpacity(0.1)),
+          const SizedBox(height: 10),
+          Container(width: 100, height: 12, color: Colors.white.withOpacity(0.05)),
+        ])),
       ]),
     )));
   }
@@ -1720,10 +1628,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             const Icon(Icons.video_library_outlined, size: 50, color: Colors.white38),
             const SizedBox(height: 12),
             Text(animes.isEmpty ? 'مكتبتك فارغة' : 'لا توجد نتائج مطابقة',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             const Text('أضف أعمالك من الصفحة الرئيسية.',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
           ]),
         );
       }
@@ -1732,14 +1640,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
           shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
           itemCount: items.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 12, childAspectRatio: 0.52),
+              crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 12, childAspectRatio: 0.52),
           itemBuilder: (context, index) => _buildGridCard(items[index]),
         );
         case 2: return GridView.builder(
           shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
           itemCount: items.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 0.6),
+              crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 0.6),
           itemBuilder: (context, index) => _buildCompactGridCard(items[index]),
         );
         case 3:
@@ -1755,7 +1663,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: _showBackToTop && !_selectionMode
           ? FloatingActionButton(mini: true, backgroundColor: primaryColor,
-              onPressed: () { HapticFeedback.lightImpact();
+              onPressed: () {
+                HapticFeedback.lightImpact();
                 _scrollController.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
               },
               child: const Icon(Icons.keyboard_arrow_up, color: Colors.white))
@@ -1771,8 +1680,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(18),
               children: [
-                const Text('مكتبة الأنمي',
-                  style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
+                const Text('مكتبة الأنمي', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 Builder(builder: (_) {
                   final int animeCount = animes.where((a) => !a.isManga).length;
@@ -1784,8 +1692,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   else if (animeCount > 0) countText = '$animeCount أنمي';
                   else if (mangaCount > 0) countText = '$mangaCount مانغا';
                   else countText = 'لا توجد أعمال';
-                  return Text('كل أعمالك في مكان واحد • $countText',
-                    style: const TextStyle(color: Colors.white60));
+                  return Text('كل أعمالك في مكان واحد • $countText', style: const TextStyle(color: Colors.white60));
                 }),
                 const SizedBox(height: 10),
                 Container(
@@ -1809,9 +1716,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           const SizedBox(width: 10),
                           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('تحديث توصيات كل الأعمال',
-                              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
+                                style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
                             Text('جلب الأنميات المشابهة لكل الأعمال مرة واحدة',
-                              style: TextStyle(color: Colors.white54, fontSize: 10)),
+                                style: TextStyle(color: Colors.white54, fontSize: 10)),
                           ])),
                           const Icon(Icons.arrow_forward_ios, color: Colors.cyan, size: 14),
                         ]),
@@ -1824,11 +1731,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   Expanded(child: TextField(
                     controller: searchController, onChanged: _onSearchChanged,
                     decoration: InputDecoration(hintText: 'ابحث عن أنمي أو تصنيف...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: searchText.isNotEmpty
-                          ? IconButton(onPressed: () { searchController.clear(); setState(() => searchText = ''); },
-                              icon: const Icon(Icons.close))
-                          : null),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: searchText.isNotEmpty
+                            ? IconButton(onPressed: () { searchController.clear(); setState(() => searchText = ''); },
+                                icon: const Icon(Icons.close))
+                            : null),
                   )),
                   const SizedBox(width: 8),
                   Container(
@@ -1856,7 +1763,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       Icon(Icons.filter_alt, color: primaryColor, size: 18),
                       const SizedBox(width: 8),
                       Expanded(child: Text('فلتر متقدم نشط',
-                        style: TextStyle(color: primaryColor, fontSize: 12, fontWeight: FontWeight.bold))),
+                          style: TextStyle(color: primaryColor, fontSize: 12, fontWeight: FontWeight.bold))),
                       GestureDetector(
                         onTap: () => setState(() { _advFromYear = null; _advToYear = null; _advGenres = []; }),
                         child: const Icon(Icons.clear, color: Colors.white70, size: 18),
@@ -1866,66 +1773,57 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
                 const SizedBox(height: 16),
                 SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
-                  children: ['الكل', 'مسلسلات', 'أفلام'].map((type) {
-                    final selected = selectedType == type;
-                    return Padding(padding: const EdgeInsets.only(left: 8),
-                      child: ChoiceChip(label: Text(type), selected: selected,
-                        selectedColor: Colors.orangeAccent, backgroundColor: const Color(0xFF1B1F28),
-                        side: BorderSide(color: selected ? Colors.orangeAccent : Colors.white12),
-                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedType = type); }),
-                    );
-                  }).toList(),
-                )),
+                    children: ['الكل', 'مسلسلات', 'أفلام'].map((type) {
+                      final selected = selectedType == type;
+                      return Padding(padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(label: Text(type), selected: selected,
+                              selectedColor: Colors.orangeAccent, backgroundColor: const Color(0xFF1B1F28),
+                              side: BorderSide(color: selected ? Colors.orangeAccent : Colors.white12),
+                              onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedType = type); }));
+                    }).toList())),
                 const SizedBox(height: 10),
                 SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
-                  children: ['الكل', 'أنمي', 'مانغا'].map((mt) {
-                    final selected = selectedMediaType == mt;
-                    final chipColor = mt == 'مانغا' ? Colors.orange : mt == 'أنمي' ? Colors.cyan : primaryColor;
-                    return Padding(padding: const EdgeInsets.only(left: 8),
-                      child: ChoiceChip(
-                        avatar: mt == 'مانغا'
-                            ? Icon(Icons.menu_book, size: 14, color: selected ? Colors.black : Colors.orange)
-                            : mt == 'أنمي'
-                                ? Icon(Icons.movie, size: 14, color: selected ? Colors.black : Colors.cyan)
-                                : null,
-                        label: Text(mt), selected: selected, selectedColor: chipColor,
-                        backgroundColor: const Color(0xFF1B1F28),
-                        side: BorderSide(color: selected ? chipColor : Colors.white12),
-                        labelStyle: TextStyle(color: selected ? Colors.black : Colors.white,
-                          fontWeight: selected ? FontWeight.bold : null),
-                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedMediaType = mt); },
-                      ),
-                    );
-                  }).toList(),
-                )),
+                    children: ['الكل', 'أنمي', 'مانغا'].map((mt) {
+                      final selected = selectedMediaType == mt;
+                      final chipColor = mt == 'مانغا' ? Colors.orange : mt == 'أنمي' ? Colors.cyan : primaryColor;
+                      return Padding(padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(
+                              avatar: mt == 'مانغا'
+                                  ? Icon(Icons.menu_book, size: 14, color: selected ? Colors.black : Colors.orange)
+                                  : mt == 'أنمي'
+                                      ? Icon(Icons.movie, size: 14, color: selected ? Colors.black : Colors.cyan)
+                                      : null,
+                              label: Text(mt), selected: selected, selectedColor: chipColor,
+                              backgroundColor: const Color(0xFF1B1F28),
+                              side: BorderSide(color: selected ? chipColor : Colors.white12),
+                              labelStyle: TextStyle(color: selected ? Colors.black : Colors.white,
+                                  fontWeight: selected ? FontWeight.bold : null),
+                              onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedMediaType = mt); }));
+                    }).toList())),
                 const SizedBox(height: 10),
                 SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
-                  children: ['الكل', 'مكتمل', 'أتابعه', 'مخطط له', 'متوقف', 'المفضلة',
-                    'جُلب تلقائياً', 'بدون تصنيف', 'قيد المشاهدة (تقدم)'].map((status) {
-                    final selected = selectedStatus == status;
-                    return Padding(padding: const EdgeInsets.only(left: 8),
-                      child: ChoiceChip(label: Text(status), selected: selected,
-                        selectedColor: primaryColor, backgroundColor: const Color(0xFF1B1F28),
-                        side: BorderSide(color: selected ? primaryColor : Colors.white12),
-                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedStatus = status); }),
-                    );
-                  }).toList(),
-                )),
+                    children: ['الكل', 'مكتمل', 'أتابعه', 'مخطط له', 'متوقف', 'المفضلة',
+                      'جُلب تلقائياً', 'بدون تصنيف', 'قيد المشاهدة (تقدم)'].map((status) {
+                      final selected = selectedStatus == status;
+                      return Padding(padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(label: Text(status), selected: selected,
+                              selectedColor: primaryColor, backgroundColor: const Color(0xFF1B1F28),
+                              side: BorderSide(color: selected ? primaryColor : Colors.white12),
+                              onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedStatus = status); }));
+                    }).toList())),
                 const SizedBox(height: 10),
                 SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal,
-                  children: ['كل التقييمات', '10', '9.5', '9', '8.5', '8', '7.5', '7', '6.5', '6',
-                    '5.5', '5', '4.5', '4', '3.5', '3', '2.5', '2', '1.5', '1', '0.5'].map((rate) {
-                    final val = rate == 'كل التقييمات' ? 0.0 : double.parse(rate);
-                    final selected = selectedRatingFilter == val;
-                    return Padding(padding: const EdgeInsets.only(left: 8),
-                      child: ChoiceChip(label: Text(rate), selected: selected,
-                        selectedColor: const Color(0xFFFFC857), backgroundColor: const Color(0xFF1B1F28),
-                        side: BorderSide(color: selected ? const Color(0xFFFFC857) : Colors.white12),
-                        labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
-                        onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedRatingFilter = val); }),
-                    );
-                  }).toList(),
-                )),
+                    children: ['كل التقييمات', '10', '9.5', '9', '8.5', '8', '7.5', '7', '6.5', '6',
+                      '5.5', '5', '4.5', '4', '3.5', '3', '2.5', '2', '1.5', '1', '0.5'].map((rate) {
+                      final val = rate == 'كل التقييمات' ? 0.0 : double.parse(rate);
+                      final selected = selectedRatingFilter == val;
+                      return Padding(padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(label: Text(rate), selected: selected,
+                              selectedColor: const Color(0xFFFFC857), backgroundColor: const Color(0xFF1B1F28),
+                              side: BorderSide(color: selected ? const Color(0xFFFFC857) : Colors.white12),
+                              labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
+                              onSelected: (_) { HapticFeedback.selectionClick(); setState(() => selectedRatingFilter = val); }));
+                    }).toList())),
                 const SizedBox(height: 14),
                 _buildToolbar(),
                 const SizedBox(height: 18),
