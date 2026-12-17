@@ -68,7 +68,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   String get preferenceKey => 'anime_character_image${currentAnime.id}';
   String get _episodeWord => currentAnime.isManga ? 'فصل' : 'حلقة';
-  String get _episodeWordPlural => currentAnime.isManga ? 'فصول' : 'حلقات';
   String get _watchedVerb => currentAnime.isManga ? 'قرأت' : 'شاهدت';
 
   @override
@@ -131,6 +130,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     _loadRecommendations();
   }
 
+  // 🆕 مع downloadImages: true
   Future<void> _loadRecommendations() async {
     if (currentAnime.hasCachedRecommendations) {
       if (!mounted) return;
@@ -142,7 +142,10 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       return;
     }
     try {
-      final recs = await AnimeExtraService().fetchRecommendations(currentAnime);
+      final recs = await AnimeExtraService().fetchRecommendations(
+        currentAnime,
+        downloadImages: true,
+      );
       if (!mounted) return;
       setState(() { _recommendations = recs; _loadingRecs = false; });
       if (recs.isNotEmpty) await _saveRecommendationsLocally(recs);
@@ -167,7 +170,10 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     HapticFeedback.lightImpact();
     setState(() => _refreshingRecs = true);
     try {
-      final recs = await AnimeExtraService().fetchRecommendations(currentAnime);
+      final recs = await AnimeExtraService().fetchRecommendations(
+        currentAnime,
+        downloadImages: true,
+      );
       if (!mounted) return;
       if (recs.isNotEmpty) {
         await _saveRecommendationsLocally(recs);
@@ -353,6 +359,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       allAnimes[idx].manuallyInContinueWatching = newValue;
       await storage.saveAnimes(allAnimes);
     }
+    // 🆕 event يُفعّل listener في home_screen
     AppEvents.fire('anime_edited');
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -670,9 +677,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     AppEvents.fire('anime_deleted');
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 جلب صورة الغلاف — يمرر mediaType + يحفظ imageUrl
-  // ══════════════════════════════════════════════════════════════
   Future<void> _fetchMainImageOnly() async {
     if (currentAnime.title.trim().isEmpty) return;
     final hasNet = await _hasInternet();
@@ -703,9 +707,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     Map<String, dynamic>? data;
     try {
       data = await apiService.fetchAnimeData(
-        currentAnime.title,
-        downloadImages: true,
-        mediaType: currentAnime.mediaType, // 🆕
+        currentAnime.title, downloadImages: true,
+        mediaType: currentAnime.mediaType,
       ).timeout(const Duration(seconds: 60));
     } catch (_) {}
     timer?.cancel();
@@ -724,7 +727,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       final allAnimes = await storage.loadAnimes();
       final index = allAnimes.indexWhere((a) => a.id == currentAnime.id);
       if (index != -1) {
-        if (imageUrl != null) allAnimes[index].imageUrl = imageUrl; // 🆕
+        if (imageUrl != null) allAnimes[index].imageUrl = imageUrl;
         if (imagePath != null) allAnimes[index].imagePath = imagePath;
         await storage.saveAnimes(allAnimes);
       }
@@ -757,6 +760,9 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 🆕 بطاقة 4×6 (400×600) — نسبة 2:3
+  // ══════════════════════════════════════════════════════════════
   Widget _buildShareCard() {
     final imagePath = currentAnime.imagePath;
     final fontName = fontNotifier.value;
@@ -764,15 +770,15 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     final primaryColor = primaryColorNotifier.value;
     TextStyle titleStyle;
     if (fontName == 'Cairo') {
-      titleStyle = GoogleFonts.cairo(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor);
+      titleStyle = GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.w900, color: titleColor);
     } else if (fontName == 'Tajawal') {
-      titleStyle = GoogleFonts.tajawal(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor);
+      titleStyle = GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: titleColor);
     } else if (fontName == 'Almarai') {
-      titleStyle = GoogleFonts.almarai(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor);
+      titleStyle = GoogleFonts.almarai(fontSize: 20, fontWeight: FontWeight.w900, color: titleColor);
     } else if (fontName == 'Changa') {
-      titleStyle = GoogleFonts.changa(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor);
+      titleStyle = GoogleFonts.changa(fontSize: 20, fontWeight: FontWeight.w900, color: titleColor);
     } else {
-      titleStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor);
+      titleStyle = TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: titleColor);
     }
     final genres = currentAnime.genre.split('،').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final isManga = currentAnime.isManga;
@@ -781,7 +787,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     return RepaintBoundary(
       key: _cardKey,
       child: Container(
-        width: 360,
+        width: 400, // 🆕 4×6
+        height: 600, // 🆕 4×6
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(28),
           gradient: LinearGradient(
@@ -814,80 +821,89 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
               )),
             )),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // شارة النوع
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
                     color: mediaColor.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: mediaColor.withOpacity(0.6), width: 1.5),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(isManga ? Icons.menu_book : Icons.movie, color: mediaColor, size: 14),
+                    Icon(isManga ? Icons.menu_book : Icons.movie, color: mediaColor, size: 13),
                     const SizedBox(width: 6),
                     Text(isManga ? 'مانغا' : 'أنمي',
-                      style: TextStyle(color: mediaColor, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                      style: TextStyle(color: mediaColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
                   ]),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                // الصورة
                 Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(16),
                     gradient: LinearGradient(colors: [mediaColor, primaryColor, mediaColor]),
                   ),
                   child: Container(
                     padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: Colors.black),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), color: Colors.black),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(11),
                       child: imagePath != null && File(imagePath).existsSync()
-                          ? Image.file(File(imagePath), height: 240, width: 170, fit: BoxFit.cover)
-                          : Container(height: 240, width: 170, color: Colors.black26,
-                              child: Icon(isManga ? Icons.menu_book : Icons.movie, size: 70, color: Colors.white24)),
+                          ? Image.file(File(imagePath), height: 200, width: 140, fit: BoxFit.cover)
+                          : Container(height: 200, width: 140, color: Colors.black26,
+                              child: Icon(isManga ? Icons.menu_book : Icons.movie, size: 60, color: Colors.white24)),
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 14),
+                // العنوان
                 Text(currentAnime.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: titleStyle.copyWith(fontSize: 24,
-                    shadows: [Shadow(color: mediaColor.withOpacity(0.6), blurRadius: 15)])),
-                const SizedBox(height: 12),
+                  style: titleStyle.copyWith(shadows: [Shadow(color: mediaColor.withOpacity(0.6), blurRadius: 12)])),
+                const SizedBox(height: 8),
+                // خط زخرفي
                 Container(
-                  width: 70, height: 3,
+                  width: 60, height: 3,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(colors: [mediaColor, primaryColor, mediaColor]),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
+                // الاستوديو
                 if ((currentAnime.studios ?? '').isNotEmpty) ...[
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     const Icon(Icons.business, size: 12, color: Colors.white60),
                     const SizedBox(width: 6),
-                    Text(currentAnime.studios!, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+                    Flexible(
+                      child: Text(currentAnime.studios!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ),
                   ]),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                 ],
+                // التصنيفات
                 if (genres.isNotEmpty) ...[
-                  Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6,
-                    children: genres.take(4).map((g) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  Wrap(alignment: WrapAlignment.center, spacing: 5, runSpacing: 5,
+                    children: genres.take(3).map((g) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.white.withOpacity(0.15)),
                       ),
                       child: Text(g, style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w500)),
                     )).toList()),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 10),
                 ],
+                // الإحصائيات
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: Colors.white.withOpacity(0.1)),
                   ),
                   child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -902,28 +918,29 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
                         '${currentAnime.episodes}', _episodeWord, primaryColor),
                   ]),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                // Footer
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: primaryColor.withOpacity(0.2),
                       border: Border.all(color: primaryColor.withOpacity(0.5)),
                     ),
-                    child: Icon(Icons.shield, size: 14, color: primaryColor),
+                    child: Icon(Icons.shield, size: 12, color: primaryColor),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Text('ذاكرة الأوتاكو',
-                    style: TextStyle(color: primaryColor, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                    style: TextStyle(color: primaryColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
                 ]),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 Text('BURHAN',
                   style: GoogleFonts.greatVibes(
-                    fontSize: 36, color: titleColor,
+                    fontSize: 30, color: titleColor,
                     shadows: [
-                      Shadow(color: titleColor.withOpacity(0.7), blurRadius: 12),
-                      Shadow(color: mediaColor.withOpacity(0.4), blurRadius: 20),
+                      Shadow(color: titleColor.withOpacity(0.7), blurRadius: 10),
+                      Shadow(color: mediaColor.withOpacity(0.4), blurRadius: 18),
                     ],
                   )),
               ]),
@@ -936,10 +953,10 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
 
   Widget _cardStat(IconData icon, String value, String label, Color color) {
     return Column(children: [
-      Icon(icon, color: color, size: 22),
-      const SizedBox(height: 4),
-      Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16)),
-      Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+      Icon(icon, color: color, size: 18),
+      const SizedBox(height: 3),
+      Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.white54, fontSize: 9)),
     ]);
   }
 
@@ -949,37 +966,36 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       context: context,
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent, insetPadding: const EdgeInsets.all(20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _buildShareCard(),
-          const SizedBox(height: 20),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            ElevatedButton.icon(
-              onPressed: () { Navigator.pop(dialogContext); _shareCardImage(); },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColorNotifier.value, foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _buildShareCard(),
+            const SizedBox(height: 20),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              ElevatedButton.icon(
+                onPressed: () { Navigator.pop(dialogContext); _shareCardImage(); },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryColorNotifier.value, foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.share),
+                label: const Text('مشاركة البطاقة', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
-              icon: const Icon(Icons.share),
-              label: const Text('مشاركة البطاقة', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 12),
-            IconButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              style: IconButton.styleFrom(backgroundColor: Colors.white12),
-              icon: const Icon(Icons.close, color: Colors.white),
-            ),
+              const SizedBox(width: 12),
+              IconButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                style: IconButton.styleFrom(backgroundColor: Colors.white12),
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
+            ]),
           ]),
-        ]),
+        ),
       ),
     );
   }
 
   Future<void> _shareCardImage() => shareCardImage();
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 زيادة حلقة/فصل + تحديث date
-  // ══════════════════════════════════════════════════════════════
   Future<void> _incrementWatchedEpisode() async {
     HapticFeedback.lightImpact();
     if (currentAnime.episodes > 0 && currentAnime.watchedEpisodes >= currentAnime.episodes) {
@@ -990,7 +1006,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
     setState(() {
       currentAnime.watchedEpisodes++;
-      currentAnime.date = DateTime.now().toIso8601String(); // 🆕
+      currentAnime.date = DateTime.now().toIso8601String();
     });
     final allAnimes = await storage.loadAnimes();
     final index = allAnimes.indexWhere((a) => a.id == currentAnime.id);
@@ -1006,9 +1022,6 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     }
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 جلب البيانات + mediaType + imageUrl
-  // ══════════════════════════════════════════════════════════════
   Future<void> _fetchDataManually() async {
     if (currentAnime.title.trim().isEmpty) return;
     final hasNet = await _hasInternet();
@@ -1039,9 +1052,8 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     Map<String, dynamic>? data;
     try {
       data = await apiService.fetchAnimeData(
-        currentAnime.title,
-        downloadImages: true,
-        mediaType: currentAnime.mediaType, // 🆕
+        currentAnime.title, downloadImages: true,
+        mediaType: currentAnime.mediaType,
       ).timeout(const Duration(seconds: 120));
     } catch (_) {}
     progressTimer?.cancel();
@@ -1065,7 +1077,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
       if (fetchedData['globalRating'] != null) currentAnime.globalRating = fetchedData['globalRating'];
       if (fetchedData['releaseYear'] != null) currentAnime.releaseYear = fetchedData['releaseYear'];
       if (fetchedData['studios'] != null) currentAnime.studios = fetchedData['studios'];
-      if (fetchedData['imageUrl'] != null) currentAnime.imageUrl = fetchedData['imageUrl']; // 🆕
+      if (fetchedData['imageUrl'] != null) currentAnime.imageUrl = fetchedData['imageUrl'];
       if (fetchedData['imagePath'] != null && currentAnime.imagePath == null) currentAnime.imagePath = fetchedData['imagePath'];
       if (charactersData.isNotEmpty) currentAnime.characters = List<Map<String, dynamic>>.from(charactersData);
       if (fetchedFormat != null) currentAnime.format = fetchedFormat;
@@ -1155,6 +1167,7 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
     );
   }
 
+  // 🆕 يستخدم imagePath أولاً
   Widget _buildRecommendationsSection(Color primaryColor) {
     if (!_loadingRecs && _recommendations.isEmpty && !currentAnime.hasCachedRecommendations) {
       return const SizedBox.shrink();
@@ -1191,13 +1204,18 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             scrollDirection: Axis.horizontal, itemCount: _recommendations.length,
             itemBuilder: (_, i) {
               final r = _recommendations[i];
+              final hasLocalImage = r.imagePath != null && File(r.imagePath!).existsSync();
+
               return Container(width: 110, margin: const EdgeInsets.only(left: 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(8),
-                    child: r.imageUrl != null
-                        ? CachedNetworkImage(imageUrl: r.imageUrl!, width: 110, height: 140, fit: BoxFit.cover)
-                        : Container(width: 110, height: 140, color: Colors.black26,
-                            child: Icon(r.isManga ? Icons.menu_book : Icons.movie, color: primaryColor, size: 30))),
+                    child: hasLocalImage
+                        ? Image.file(File(r.imagePath!), width: 110, height: 140, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _recImagePlaceholder(r, primaryColor))
+                        : r.imageUrl != null
+                            ? CachedNetworkImage(imageUrl: r.imageUrl!, width: 110, height: 140, fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => _recImagePlaceholder(r, primaryColor))
+                            : _recImagePlaceholder(r, primaryColor)),
                   const SizedBox(height: 4),
                   Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
@@ -1209,6 +1227,13 @@ class _AnimeDetailsScreenState extends State<AnimeDetailsScreen>
             },
           )),
       ]),
+    );
+  }
+
+  Widget _recImagePlaceholder(RecommendationItem r, Color primaryColor) {
+    return Container(
+      width: 110, height: 140, color: Colors.black26,
+      child: Icon(r.isManga ? Icons.menu_book : Icons.movie, color: primaryColor, size: 30),
     );
   }
 
