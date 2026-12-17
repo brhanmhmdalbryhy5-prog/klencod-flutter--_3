@@ -98,48 +98,6 @@ class BackupService {
   static const String _newsPrefsKey = 'anime_news_data';
   static const String _newsLastFetchKey = 'anime_news_last_fetch';
 
-  static const List<String> _backupPrefsKeys = [
-    // المظهر والألوان
-    'isDarkMode',
-    'auto_dark_mode',
-    'primaryColorValue',
-    'app_font',
-    'title_color',
-    // التحديث
-    'auto_fetch_enabled',
-    // استمر في المشاهدة
-    'continue_layout',
-    'continue_limit',
-    'continue_sort',
-    'continue_season_only',
-    'continue_hide_completed',
-    'continue_selected_ids',
-    // المكتبة
-    'anime_library_sort',
-    'anime_library_view',
-    'anime_swipe_enabled',
-    'anime_cinematic_enabled',
-    'auto_compress_videos',
-    // الشخصية العائمة
-    'manga_visible',
-    'manga_auto_move',
-    'manga_blink',
-    'manga_size',
-    'manga_hair_color',
-    'manga_eye_color',
-    'manga_skin_tone',
-    'manga_face_shape',
-    'manga_hair_style',
-    // أخبار الأنمي
-    'anime_news_source',
-    'news_view_mode',
-    // جدول الحلقات الأسبوعي
-    'weekly_schedule_cache',
-    'weekly_schedule_cache_time',
-    // 🆕 التأشيرات
-    'marked_animes',
-  ];
-
   final ValueNotifier<BackupProgress?> progress = ValueNotifier(null);
 
   DateTime _startTime = DateTime.now();
@@ -169,13 +127,30 @@ class BackupService {
     }
   }
 
-  // مساعد: استرجاع كل مسارات الفيديو
   List<String> _effectiveVideoPaths(Anime anime) {
     if (anime.videoPaths.isNotEmpty) return anime.videoPaths;
     if (anime.videoPath != null && anime.videoPath!.isNotEmpty) {
       return [anime.videoPath!];
     }
     return <String>[];
+  }
+
+  // 🆕 قراءة ملف من الأرشيف بشكل موثوق
+  Uint8List? _readArchiveFileBytes(ziplib.ArchiveFile file) {
+    try {
+      // المسار الأول: readBytes() — الأكثر موثوقية
+      final bytes = file.readBytes();
+      if (bytes != null && bytes.isNotEmpty) return bytes;
+    } catch (_) {}
+
+    try {
+      // المسار الثاني: content — fallback
+      final content = file.content;
+      if (content is Uint8List) return content;
+      if (content is List<int>) return Uint8List.fromList(content);
+    } catch (_) {}
+
+    return null;
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -215,6 +190,7 @@ class BackupService {
       final news = await AnimeNewsService().loadNews();
       final newsDir = Directory('${appDir.path}/anime_news_images');
 
+      // حساب الحجم
       _totalBytes = 0;
       _totalFiles = 0;
 
@@ -277,7 +253,7 @@ class BackupService {
         }
       }
 
-      _totalFiles += 2;
+      _totalFiles += 2; // metadata + animes
       if (news.isNotEmpty) _totalFiles += 1;
 
       _checkCancelled();
@@ -344,7 +320,6 @@ class BackupService {
           item['backImagePath'] = null;
         }
 
-        // فيديوهات متعددة
         final updatedVideoPaths = <String>[];
         final effectivePaths = _effectiveVideoPaths(anime);
         for (var j = 0; j < effectivePaths.length; j++) {
@@ -460,8 +435,10 @@ class BackupService {
         try { await newsFile.delete(); } catch (_) {}
       }
 
+      // 🆕 حفظ ALL prefs (بما فيها التقييمات إن وُجدت مستقبلاً)
       final appSettings = <String, dynamic>{};
-      for (final key in _backupPrefsKeys) {
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith(characterPrefix)) continue; // handled separately
         final value = prefs.get(key);
         if (value != null) {
           appSettings[key] = value;
@@ -470,7 +447,7 @@ class BackupService {
 
       final metadata = {
         'format': 'anime_memory_backup',
-        'version': 11,
+        'version': 12, // 🆕 11 → 12
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
@@ -478,7 +455,9 @@ class BackupService {
         'videoAssets': videoAssets,
         'includesNews': news.isNotEmpty,
         'appSettings': appSettings,
+        'animeCount': animes.length,
       };
+
       final metaFile = File('${tempDir.path}/metadata_$ts.json');
       await metaFile.writeAsString(jsonEncode(metadata));
       await encoder.addFile(metaFile, 'metadata.json');
@@ -702,8 +681,10 @@ class BackupService {
         animeJson.add(item);
       }
 
+      // 🆕 ALL prefs
       final appSettings = <String, dynamic>{};
-      for (final key in _backupPrefsKeys) {
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith(characterPrefix)) continue;
         final value = prefs.get(key);
         if (value != null) {
           appSettings[key] = value;
@@ -712,7 +693,7 @@ class BackupService {
 
       final metadata = {
         'format': 'anime_memory_lite_backup',
-        'version': 3,
+        'version': 4, // 🆕 3 → 4
         'createdAt': DateTime.now().toIso8601String(),
         'coverAssets': coverAssets,
         'backCoverAssets': backCoverAssets,
@@ -790,7 +771,7 @@ class BackupService {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 3️⃣ الاستعادة الكاملة
+  // 3️⃣ الاستعادة الكاملة — 🆕 استخدام readBytes()
   // ══════════════════════════════════════════════════════════════
   Future<String> restoreBackup() async {
     final createdFiles = <File>[];
@@ -828,6 +809,16 @@ class BackupService {
         startTime: _startTime,
       );
 
+      // 🆕 نسخة آمنة قبل الاستعادة
+      final appDir = await getApplicationDocumentsDirectory();
+      final preRestoreBackup = File('${appDir.path}/_pre_restore_backup.json');
+      try {
+        final currentAnimes = await StorageService().loadAnimes();
+        await preRestoreBackup.writeAsString(
+          jsonEncode(currentAnimes.map((a) => a.toJson()).toList()),
+        );
+      } catch (_) {}
+
       final inputStream = ziplib.InputFileStream(sourcePath);
       final archive = ziplib.ZipDecoder().decodeStream(inputStream);
 
@@ -838,7 +829,6 @@ class BackupService {
         totalFiles: _totalFiles,
       );
 
-      final appDir = await getApplicationDocumentsDirectory();
       final coversDir = Directory('${appDir.path}/anime_images');
       final videosDir = Directory('${appDir.path}/anime_videos');
       final charsDir = Directory('${appDir.path}/anime_characters');
@@ -863,25 +853,24 @@ class BackupService {
 
       for (final file in archive) {
         _checkCancelled();
-        if (!file.isFile) continue;
         final name = file.name.replaceAll('\\', '/');
 
+        // 🆕 JSON files — check by name FIRST (before isFile)
         if (name == 'metadata.json' ||
             name == 'animes.json' ||
             name == 'anime_news.json') {
-          final content = file.content;
-          Uint8List? bytes;
-          if (content is Uint8List) bytes = content;
-          if (content is List<int> && bytes == null) {
-            bytes = Uint8List.fromList(content);
-          }
+          final bytes = _readArchiveFileBytes(file);
           if (bytes != null) {
-            if (name == 'metadata.json') {
-              metadata = jsonDecode(utf8.decode(bytes));
-            } else if (name == 'animes.json') {
-              animeList = jsonDecode(utf8.decode(bytes));
-            } else if (name == 'anime_news.json') {
-              newsList = jsonDecode(utf8.decode(bytes));
+            try {
+              if (name == 'metadata.json') {
+                metadata = jsonDecode(utf8.decode(bytes));
+              } else if (name == 'animes.json') {
+                animeList = jsonDecode(utf8.decode(bytes));
+              } else if (name == 'anime_news.json') {
+                newsList = jsonDecode(utf8.decode(bytes));
+              }
+            } catch (e) {
+              debugPrint('Error decoding $name: $e');
             }
           }
           _currentFile++;
@@ -891,6 +880,8 @@ class BackupService {
           );
           continue;
         }
+
+        if (!file.isFile) continue;
 
         fileIndex++;
 
@@ -940,11 +931,16 @@ class BackupService {
 
       inputStream.close();
 
+      // 🆕 تحقق دقيق من metadata & animes
       if (metadata == null || animeList == null) {
         await _cleanup(createdFiles);
+        final missing = <String>[];
+        if (metadata == null) missing.add('metadata.json');
+        if (animeList == null) missing.add('animes.json');
         progress.value = progress.value?.copyWith(
-            isDone: true, error: 'النسخة غير مكتملة.');
-        return 'النسخة غير مكتملة.';
+            isDone: true,
+            error: 'النسخة غير مكتملة (مفقود: ${missing.join('، ')})');
+        return 'النسخة غير مكتملة. مفقود: ${missing.join('، ')}';
       }
 
       _stage = 'ربط البيانات...';
@@ -972,7 +968,6 @@ class BackupService {
           anime.backImagePath = restoredPaths[bc];
         }
 
-        // استعادة الفيديوهات المتعددة
         final restoredVideoPaths = <String>[];
         for (int j = 0; j < 100; j++) {
           final asset = videoAssets['${anime.id}_$j'];
@@ -1066,6 +1061,7 @@ class BackupService {
         }
       }
 
+      // 🆕 استعادة ALL prefs
       int restoredSettingsCount = 0;
       final appSettings = metadata['appSettings'];
       if (appSettings is Map) {
@@ -1089,6 +1085,9 @@ class BackupService {
           } catch (_) {}
         }
       }
+
+      // حذف نسخة pre-restore بعد النجاح
+      try { await preRestoreBackup.delete(); } catch (_) {}
 
       progress.value = BackupProgress(
         currentFile: _totalFiles,
@@ -1119,7 +1118,7 @@ class BackupService {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 4️⃣ الاستعادة الخفيفة
+  // 4️⃣ الاستعادة الخفيفة — 🆕 readBytes()
   // ══════════════════════════════════════════════════════════════
   Future<String> restoreLiteBackup() async {
     final createdFiles = <File>[];
@@ -1157,6 +1156,15 @@ class BackupService {
         startTime: _startTime,
       );
 
+      final appDir = await getApplicationDocumentsDirectory();
+      final preRestoreBackup = File('${appDir.path}/_pre_restore_lite_backup.json');
+      try {
+        final currentAnimes = await StorageService().loadAnimes();
+        await preRestoreBackup.writeAsString(
+          jsonEncode(currentAnimes.map((a) => a.toJson()).toList()),
+        );
+      } catch (_) {}
+
       final inputStream = ziplib.InputFileStream(sourcePath);
       final archive = ziplib.ZipDecoder().decodeStream(inputStream);
 
@@ -1167,7 +1175,6 @@ class BackupService {
         totalFiles: _totalFiles,
       );
 
-      final appDir = await getApplicationDocumentsDirectory();
       final coversDir = Directory('${appDir.path}/anime_images');
       final charImgsDir = Directory('${appDir.path}/character_images');
       await coversDir.create(recursive: true);
@@ -1181,21 +1188,20 @@ class BackupService {
 
       for (final file in archive) {
         _checkCancelled();
-        if (!file.isFile) continue;
         final name = file.name.replaceAll('\\', '/');
 
+        // 🆕 JSON check by name first
         if (name == 'metadata.json' || name == 'animes.json') {
-          final content = file.content;
-          Uint8List? bytes;
-          if (content is Uint8List) bytes = content;
-          if (content is List<int> && bytes == null) {
-            bytes = Uint8List.fromList(content);
-          }
+          final bytes = _readArchiveFileBytes(file);
           if (bytes != null) {
-            if (name == 'metadata.json') {
-              metadata = jsonDecode(utf8.decode(bytes));
-            } else {
-              animeList = jsonDecode(utf8.decode(bytes));
+            try {
+              if (name == 'metadata.json') {
+                metadata = jsonDecode(utf8.decode(bytes));
+              } else {
+                animeList = jsonDecode(utf8.decode(bytes));
+              }
+            } catch (e) {
+              debugPrint('Error decoding $name: $e');
             }
           }
           _currentFile++;
@@ -1205,6 +1211,8 @@ class BackupService {
           );
           continue;
         }
+
+        if (!file.isFile) continue;
 
         fileIndex++;
 
@@ -1241,9 +1249,13 @@ class BackupService {
 
       if (metadata == null || animeList == null) {
         await _cleanup(createdFiles);
+        final missing = <String>[];
+        if (metadata == null) missing.add('metadata.json');
+        if (animeList == null) missing.add('animes.json');
         progress.value = progress.value?.copyWith(
-            isDone: true, error: 'النسخة غير مكتملة.');
-        return 'النسخة غير مكتملة.';
+            isDone: true,
+            error: 'النسخة غير مكتملة (مفقود: ${missing.join('، ')})');
+        return 'النسخة غير مكتملة. مفقود: ${missing.join('، ')}';
       }
 
       _stage = 'ربط البيانات...';
@@ -1309,6 +1321,8 @@ class BackupService {
           } catch (_) {}
         }
       }
+
+      try { await preRestoreBackup.delete(); } catch (_) {}
 
       progress.value = progress.value?.copyWith(
         currentFile: _totalFiles,
@@ -1398,7 +1412,4 @@ class BackupService {
     final ext = name.substring(dot + 1).toLowerCase();
     return RegExp(r'^[a-z0-9]{1,8}$').hasMatch(ext) ? ext : 'bin';
   }
-
-  String _sanitize(String name) =>
-      name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
 }
