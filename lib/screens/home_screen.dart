@@ -1387,4 +1387,90 @@ class _HomeScreenState extends State<HomeScreen> {
             ...animes.reversed.take(5).map((anime) {
               final color = colors[anime.colorIndex.abs() % colors.length];
               final details = [
-                if (anime.releaseYear != null) '${anime.releaseYear}
+                if (anime.releaseYear != null) '${anime.releaseYear}',
+                if (anime.status.isNotEmpty) anime.status,
+                if (anime.episodes > 0) _episodesLabel(anime),
+              ].join(' • ');
+              final titleColor = titleColorNotifier.value;
+              final textStyle = _buildFontStyle(
+                fontSize: 16, color: titleColor, fontWeight: FontWeight.w900,
+              );
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(17),
+                  border: Border.all(color: color.withOpacity(0.4), width: 1),
+                  boxShadow: [BoxShadow(color: color.withOpacity(0.25), blurRadius: 15, spreadRadius: 2)],
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  leading: _animeImage(anime, color),
+                  title: Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: (anime.isManga ? Colors.orange : Colors.cyan).withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(anime.isManga ? '📖' : '🎬', style: const TextStyle(fontSize: 10)),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(child: Text(
+                      anime.title.trim().isEmpty ? 'بدون اسم' : anime.title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: textStyle.copyWith(shadows: [
+                        Shadow(color: titleColor.withOpacity(0.6), blurRadius: 10)
+                      ]),
+                    )),
+                  ]),
+                  subtitle: Text(details.isEmpty ? 'لم تُضف معلومات بعد' : details,
+                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (anime.rating > 0) ...[
+                      const Icon(Icons.star_rounded, size: 16, color: Color(0xFFFFC857)),
+                      Text('${anime.rating.toStringAsFixed(1)}/10', style: const TextStyle(fontSize: 12))
+                    ],
+                    if (anime.globalRating != null) ...[
+                      const SizedBox(width: 8),
+                      const Icon(Icons.public, size: 14, color: Colors.cyan),
+                      Text(anime.globalRating!.toStringAsFixed(1),
+                          style: const TextStyle(fontSize: 12, color: Colors.cyan))
+                    ],
+                  ]),
+                ),
+              );
+            }),
+          if (isAutoFetching) ...[
+            const SizedBox(height: 10),
+            const Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 8),
+              Text('جارٍ جلب البيانات الناقصة في الخلفية...',
+                  style: TextStyle(color: Colors.white54, fontSize: 11))
+            ])),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard(String title, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1F28), borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: color.withOpacity(0.5), width: 1.5),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.4), blurRadius: 15, spreadRadius: 2)],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, color: color, size: 24),
+          Row(children: [
+            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 11))),
+            Text(value, style: TextStyle(color: color, fontSize: 23, fontWeight: FontWeight.w900))
+          ]),
+        ]),
+    );
+  }
+}
