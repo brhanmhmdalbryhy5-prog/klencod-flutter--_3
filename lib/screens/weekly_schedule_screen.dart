@@ -17,10 +17,12 @@ class WeeklyScheduleScreen extends StatefulWidget {
   const WeeklyScheduleScreen({super.key});
 
   @override
-  State<WeeklyScheduleScreen> createState() => _WeeklyScheduleScreenState();
+  State<WeeklyScheduleScreen> createState() =>
+      _WeeklyScheduleScreenState();
 }
 
-class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
+class _WeeklyScheduleScreenState
+    extends State<WeeklyScheduleScreen> {
   static const String _cacheKey = 'weekly_schedule_cache';
   static const String _cacheTimeKey = 'weekly_schedule_cache_time';
 
@@ -60,7 +62,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
       if (json != null && json.isNotEmpty) {
         final list = jsonDecode(json) as List;
         final items = list
-            .map((e) => AiringItem.fromMap(Map<String, dynamic>.from(e)))
+            .map((e) =>
+                AiringItem.fromMap(Map<String, dynamic>.from(e)))
             .toList();
         if (mounted) {
           setState(() {
@@ -96,6 +99,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     if (showLoading && mounted) setState(() => _loading = true);
 
     try {
+      // 🆕 downloadImages: true — صور محلية
       final items = await AnimeExtraService()
           .fetchWeeklySchedule(downloadImages: true);
       if (!mounted) return;
@@ -136,7 +140,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     final now = DateTime.now();
     var list = _items
         .where((i) =>
-            i.airingAt.isAfter(now.subtract(const Duration(hours: 12))))
+            i.airingAt
+                .isAfter(now.subtract(const Duration(hours: 12))))
         .toList();
 
     if (_onlyMine) {
@@ -220,9 +225,12 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                   child: Row(
                     children: [
                       Icon(
-                        _fromCache ? Icons.offline_pin : Icons.cloud_done,
+                        _fromCache
+                            ? Icons.offline_pin
+                            : Icons.cloud_done,
                         size: 14,
-                        color: _fromCache ? Colors.orange : Colors.green,
+                        color:
+                            _fromCache ? Colors.orange : Colors.green,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -232,8 +240,9 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                               : 'آخر تحديث: ${_timeAgo(_lastUpdate)}',
                           style: TextStyle(
                             fontSize: 11,
-                            color:
-                                _fromCache ? Colors.orange : Colors.green,
+                            color: _fromCache
+                                ? Colors.orange
+                                : Colors.green,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -250,7 +259,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                   child: items.isEmpty
                       ? Center(
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisAlignment:
+                                MainAxisAlignment.center,
                             children: [
                               const Icon(Icons.event_busy,
                                   size: 70, color: Colors.white24),
@@ -260,14 +270,16 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                     ? 'لا توجد حلقات لقائمة متابعتك'
                                     : 'لا توجد حلقات هذا الأسبوع',
                                 style: const TextStyle(
-                                    fontSize: 16, color: Colors.white70),
+                                    fontSize: 16,
+                                    color: Colors.white70),
                               ),
                               const SizedBox(height: 12),
                               if (_items.isEmpty)
                                 TextButton.icon(
                                   onPressed: _refresh,
                                   icon: const Icon(Icons.refresh),
-                                  label: const Text('جلب من الإنترنت'),
+                                  label:
+                                      const Text('جلب من الإنترنت'),
                                 ),
                             ],
                           ),
@@ -278,18 +290,24 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                             padding: const EdgeInsets.all(14),
                             children: _grouped.entries.map((e) {
                               return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                 children: [
                                   Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 10),
+                                    padding:
+                                        const EdgeInsets.symmetric(
+                                            vertical: 10),
                                     child: Row(children: [
-                                      Container(width: 4, height: 20, color: c),
+                                      Container(
+                                          width: 4,
+                                          height: 20,
+                                          color: c),
                                       const SizedBox(width: 8),
                                       Text(e.key,
                                           style: const TextStyle(
                                               fontSize: 16,
-                                              fontWeight: FontWeight.bold)),
+                                              fontWeight:
+                                                  FontWeight.bold)),
                                       const SizedBox(width: 6),
                                       Text('(${e.value.length})',
                                           style: const TextStyle(
@@ -297,7 +315,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                               color: Colors.white54)),
                                     ]),
                                   ),
-                                  ...e.value.map((i) => _card(i, c)),
+                                  ...e.value
+                                      .map((i) => _card(i, c)),
                                 ],
                               );
                             }).toList(),
@@ -309,7 +328,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     );
   }
 
-  // 🆕 يستخدم imagePath أولاً
+  // 🆕 يستخدم imagePath أولاً (صورة محلية)
   Widget _card(AiringItem item, Color c) {
     final isToday = item.isToday;
     final hasLocalImage =
