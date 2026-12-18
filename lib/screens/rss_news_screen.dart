@@ -31,7 +31,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
   Future<void> _load({bool forceRefresh = false}) async {
     setState(() => _loading = true);
 
-    // 1. عرض الكاش أولاً
     if (!forceRefresh) {
       final cached = await _service.loadCachedArticles();
       final lastTime = await _service.getLastFetchTime();
@@ -43,7 +42,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
             _loading = false;
           });
         }
-        // ثم تحديث في الخلفية
         _fetchFromNetwork();
         return;
       }
@@ -79,7 +77,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
     await _load(forceRefresh: true);
   }
 
-  // 🆕 نسخ النص
   Future<void> _copyText(String text, String label) async {
     await Clipboard.setData(ClipboardData(text: text));
     HapticFeedback.selectionClick();
@@ -94,10 +91,9 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
     }
   }
 
-  // 🆕 حفظ الصورة في ملفات الجهاز
   Future<void> _saveImage(NewsArticle article) async {
-    final url = article.imageUrl;
-    if (url == null || url.isEmpty) return;
+    final localPath = article.imagePath;
+    if (localPath == null || !File(localPath).existsSync()) return;
 
     HapticFeedback.mediumImpact();
     try {
@@ -108,13 +104,7 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
       final fileName =
           'anime_news_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final file = File('${folder.path}/$fileName');
-
-      final localPath = article.imagePath;
-      if (localPath != null && File(localPath).existsSync()) {
-        await File(localPath).copy(file.path);
-      } else {
-        return;
-      }
+      await File(localPath).copy(file.path);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -164,7 +154,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
       ),
       body: Column(
         children: [
-          // شريط الحالة
           Container(
             padding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -243,7 +232,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // الصورة
           if (article.imageUrl != null || hasLocal)
             ClipRRect(
               borderRadius:
@@ -266,7 +254,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                             ),
                           ),
                   ),
-                  // زر حفظ الصورة
                   Positioned(
                     top: 8,
                     left: 8,
@@ -292,7 +279,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // المصدر
                 Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 8, vertical: 2),
@@ -309,7 +295,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // العنوان
                 Text(
                   article.title,
                   maxLines: 2,
@@ -318,7 +303,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                       fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 const SizedBox(height: 6),
-                // الملخص
                 Text(
                   article.shortDescription,
                   maxLines: 3,
@@ -329,10 +313,8 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                       height: 1.5),
                 ),
                 const SizedBox(height: 10),
-                // أزرار الإجراءات
                 Row(
                   children: [
-                    // زر نسخ النص
                     TextButton.icon(
                       onPressed: () => _copyText(
                         '${article.title}\n\n${article.plainText}\n\n${article.link}',
@@ -346,7 +328,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                             horizontal: 8, vertical: 4),
                       ),
                     ),
-                    // زر نسخ الرابط
                     TextButton.icon(
                       onPressed: () => _copyText(article.link, 'الرابط'),
                       icon: const Icon(Icons.link, size: 16),
@@ -358,7 +339,6 @@ class _RssNewsScreenState extends State<RssNewsScreen> {
                       ),
                     ),
                     const Spacer(),
-                    // التاريخ
                     Text(
                       _timeAgo(article.publishedAt),
                       style: const TextStyle(
