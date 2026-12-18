@@ -1,4 +1,3 @@
-
 name: anime_memory
 description: My personal anime collection and memories.
 publish_to: 'none'
@@ -38,6 +37,9 @@ dependencies:
 
   # فتح الروابط الخارجية
   url_launcher: ^6.3.0
+
+  # 🆕 أخبار RSS
+  webfeed: ^0.7.0
 
 dev_dependencies:
   flutter_test:
