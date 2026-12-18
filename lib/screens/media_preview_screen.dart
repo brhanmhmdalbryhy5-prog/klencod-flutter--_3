@@ -95,15 +95,12 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     if (_inLibrary || _addingToLibrary) return;
     HapticFeedback.mediumImpact();
     setState(() => _addingToLibrary = true);
-
     try {
       final item = _fullItem ?? widget.item;
-
       String? localImagePath;
       if (item.imageUrl != null && item.imageUrl!.isNotEmpty) {
         localImagePath = await _downloadImage(item.imageUrl!);
       }
-
       final newAnime = Anime(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         title: item.title,
@@ -125,16 +122,12 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
             .map((c) => Map<String, dynamic>.from(c))
             .toList(),
       );
-
       final animes = await StorageService().loadAnimes();
       animes.add(newAnime);
       await StorageService().saveAnimes(animes);
-
-      // إلغاء التأشيرة إذا كانت موجودة
       try {
         await MarkedAnimeService().unmarkAnime(item.malId);
       } catch (_) {}
-
       if (mounted) {
         setState(() {
           _inLibrary = true;
@@ -162,7 +155,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     if (_inWatchlist || _addingToWatchlist) return;
     HapticFeedback.mediumImpact();
     setState(() => _addingToWatchlist = true);
-
     try {
       final item = _fullItem ?? widget.item;
       final wl = WatchlistService();
@@ -171,7 +163,6 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
           : null;
       final watchlistItem = WatchlistItemFactory.create(item, img);
       await wl.add(watchlistItem);
-
       if (mounted) {
         setState(() {
           _inWatchlist = true;
@@ -236,6 +227,60 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     }
   }
 
+  // 🆕 صورة الغلاف — يفحص imagePath أولاً (محلي) ثم imageUrl
+  Widget _buildCoverImage(RecommendationItem item, Color mediaColor, bool isManga) {
+    final hasLocalImage = item.imagePath != null &&
+        item.imagePath!.isNotEmpty &&
+        File(item.imagePath!).existsSync();
+
+    if (hasLocalImage) {
+      return Image.file(
+        File(item.imagePath!),
+        width: 180,
+        height: 260,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _coverPlaceholder(isManga),
+      );
+    }
+
+    if (item.imageUrl != null && item.imageUrl!.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: item.imageUrl!,
+        width: 180,
+        height: 260,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => Container(
+          width: 180,
+          height: 260,
+          color: Colors.black26,
+          child: const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+        errorWidget: (_, __, ___) => _coverPlaceholder(isManga),
+      );
+    }
+
+    return _coverPlaceholder(isManga);
+  }
+
+  Widget _coverPlaceholder(bool isManga) {
+    return Container(
+      width: 180,
+      height: 260,
+      color: Colors.black26,
+      child: Icon(
+        isManga ? Icons.menu_book : Icons.movie,
+        size: 70,
+        color: Colors.white24,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = _fullItem ?? widget.item;
@@ -268,7 +313,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                     if (_inLibrary)
                       const Padding(
                         padding: EdgeInsets.all(12),
-                        child: Icon(Icons.check_circle, color: Colors.greenAccent),
+                        child:
+                            Icon(Icons.check_circle, color: Colors.greenAccent),
                       ),
                     if (_inWatchlist)
                       const Padding(
@@ -336,7 +382,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(20),
-                                gradient: LinearGradient(colors: [mediaColor, c, mediaColor]),
+                                gradient: LinearGradient(
+                                    colors: [mediaColor, c, mediaColor]),
                               ),
                               child: Container(
                                 padding: const EdgeInsets.all(2),
@@ -346,23 +393,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(15),
-                                  child: item.imageUrl != null
-                                      ? CachedNetworkImage(
-                                          imageUrl: item.imageUrl!,
-                                          width: 180,
-                                          height: 260,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : Container(
-                                          width: 180,
-                                          height: 260,
-                                          color: Colors.black26,
-                                          child: Icon(
-                                            isManga ? Icons.menu_book : Icons.movie,
-                                            size: 70,
-                                            color: Colors.white24,
-                                          ),
-                                        ),
+                                  // 🆕 يستخدم الدالة الجديدة
+                                  child: _buildCoverImage(
+                                      item, mediaColor, isManga),
                                 ),
                               ),
                             ),
@@ -378,7 +411,9 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               fontWeight: FontWeight.w900,
                               color: titleColorNotifier.value,
                               shadows: [
-                                Shadow(color: mediaColor.withOpacity(0.5), blurRadius: 12),
+                                Shadow(
+                                    color: mediaColor.withOpacity(0.5),
+                                    blurRadius: 12),
                               ],
                             ),
                           ),
@@ -394,7 +429,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               if (statusText.isNotEmpty)
                                 _chip('📌 $statusText', Colors.blueGrey),
                               if (item.seasonYear != null)
-                                _chip('📅 ${item.seasonYear}', Colors.purpleAccent),
+                                _chip('📅 ${item.seasonYear}',
+                                    Colors.purpleAccent),
                             ],
                           ),
                         ),
@@ -426,15 +462,22 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               if (item.format != null && formatText.isNotEmpty)
                                 _bigStat(Icons.tv, formatText, 'الصيغة',
                                     Colors.purpleAccent),
-                              if (isManga && item.chapters != null && item.chapters! > 0)
-                                _bigStat(Icons.menu_book, '${item.chapters}', 'فصل',
-                                    Colors.pink),
-                              if (!isManga && item.episodes != null && item.episodes! > 0)
+                              if (isManga &&
+                                  item.chapters != null &&
+                                  item.chapters! > 0)
+                                _bigStat(Icons.menu_book, '${item.chapters}',
+                                    'فصل', Colors.pink),
+                              if (!isManga &&
+                                  item.episodes != null &&
+                                  item.episodes! > 0)
                                 _bigStat(Icons.play_circle_outline,
                                     '${item.episodes}', 'حلقة', Colors.pink),
-                              if (isManga && item.volumes != null && item.volumes! > 0)
+                              if (isManga &&
+                                  item.volumes != null &&
+                                  item.volumes! > 0)
                                 _bigStat(Icons.library_books,
-                                    '${item.volumes}', 'مجلد', Colors.deepPurpleAccent),
+                                    '${item.volumes}', 'مجلد',
+                                    Colors.deepPurpleAccent),
                             ],
                           ),
                         ),
@@ -477,9 +520,11 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                     ? null
                                     : _addToLibrary,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: _inLibrary ? Colors.green : c,
+                                  backgroundColor:
+                                      _inLibrary ? Colors.green : c,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 14),
                                   elevation: _inLibrary ? 0 : 8,
                                   shadowColor: c.withOpacity(0.5),
                                 ),
@@ -502,7 +547,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           ? 'جاري الإضافة...'
                                           : 'أضف إلى مكتبتي'),
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 14),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14),
                                 ),
                               ),
                             ),
@@ -510,19 +556,22 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: OutlinedButton.icon(
-                                  onPressed: _inWatchlist || _addingToWatchlist
+                                  onPressed: _inWatchlist ||
+                                          _addingToWatchlist
                                       ? null
                                       : _addToWatchlist,
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor:
-                                        _inWatchlist ? Colors.green : Colors.amber,
+                                    foregroundColor: _inWatchlist
+                                        ? Colors.green
+                                        : Colors.amber,
                                     side: BorderSide(
                                       color: _inWatchlist
                                           ? Colors.green
                                           : Colors.amber,
                                       width: 1.5,
                                     ),
-                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14),
                                   ),
                                   icon: _addingToWatchlist
                                       ? const SizedBox(
@@ -537,9 +586,12 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           ? Icons.bookmark
                                           : Icons.bookmark_add_outlined),
                                   label: Text(
-                                    _inWatchlist ? 'في المتابعة' : 'قائمة المتابعة',
+                                    _inWatchlist
+                                        ? 'في المتابعة'
+                                        : 'قائمة المتابعة',
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.bold, fontSize: 13),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13),
                                   ),
                                 ),
                               ),
@@ -557,7 +609,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               scrollDirection: Axis.horizontal,
                               itemCount: item.characters.length,
                               itemBuilder: (context, index) =>
-                                  _buildCharacterCard(item.characters[index], mediaColor),
+                                  _buildCharacterCard(
+                                      item.characters[index], mediaColor),
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -578,8 +631,10 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                                           horizontal: 12, vertical: 6),
                                       decoration: BoxDecoration(
                                         color: c.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: c.withOpacity(0.4)),
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                        border: Border.all(
+                                            color: c.withOpacity(0.4)),
                                       ),
                                       child: Text(
                                         g,
@@ -594,7 +649,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           ),
                           const SizedBox(height: 20),
                         ],
-                        if (item.summary != null && item.summary!.isNotEmpty) ...[
+                        if (item.summary != null &&
+                            item.summary!.isNotEmpty) ...[
                           _sectionHeader(Icons.menu_book_outlined, 'ملخص القصة',
                               Colors.tealAccent),
                           const SizedBox(height: 12),
@@ -610,7 +666,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.tealAccent.withOpacity(0.15),
+                                  color:
+                                      Colors.tealAccent.withOpacity(0.15),
                                   blurRadius: 15,
                                   spreadRadius: 2,
                                 ),
@@ -633,7 +690,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                           decoration: BoxDecoration(
                             color: Colors.blueGrey.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.blueGrey.withOpacity(0.3)),
+                            border: Border.all(
+                                color: Colors.blueGrey.withOpacity(0.3)),
                           ),
                           child: Row(
                             children: [
@@ -720,12 +778,51 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════════════════════
-  // 🆕 إصلاح: استخدام CachedNetworkImage widget بدلاً من Provider
-  // ══════════════════════════════════════════════════════════════
   Widget _buildCharacterCard(Map<String, dynamic> char, Color mediaColor) {
     final name = char['name']?.toString() ?? '';
     final imageUrl = char['imageUrl']?.toString() ?? '';
+    final imagePath = char['imagePath']?.toString() ?? '';
+    final hasLocal = imagePath.isNotEmpty && File(imagePath).existsSync();
+
+    Widget imageWidget;
+    if (hasLocal) {
+      imageWidget = Image.file(
+        File(imagePath),
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          color: Colors.white10,
+          child: const Icon(Icons.person, color: Colors.white54, size: 30),
+        ),
+      );
+    } else if (imageUrl.isNotEmpty) {
+      imageWidget = CachedNetworkImage(
+        imageUrl: imageUrl,
+        width: 80,
+        height: 80,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => Container(
+          color: Colors.white10,
+          child: const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+        errorWidget: (_, __, ___) => Container(
+          color: Colors.white10,
+          child: const Icon(Icons.person, color: Colors.white54, size: 30),
+        ),
+      );
+    } else {
+      imageWidget = Container(
+        color: Colors.white10,
+        child: const Icon(Icons.person, color: Colors.white54, size: 30),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(left: 10),
@@ -744,35 +841,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                 ),
               ],
             ),
-            child: ClipOval(
-              child: imageUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: imageUrl,
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(
-                        color: Colors.white10,
-                        child: const Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                      ),
-                      errorWidget: (_, __, ___) => Container(
-                        color: Colors.white10,
-                        child: const Icon(Icons.person,
-                            color: Colors.white54, size: 30),
-                      ),
-                    )
-                  : Container(
-                      color: Colors.white10,
-                      child: const Icon(Icons.person,
-                          color: Colors.white54, size: 30),
-                    ),
-            ),
+            child: ClipOval(child: imageWidget),
           ),
           const SizedBox(height: 6),
           SizedBox(
