@@ -38,8 +38,8 @@ dependencies:
   # فتح الروابط الخارجية
   url_launcher: ^6.3.0
 
-  # 🆕 أخبار RSS
-  webfeed: ^0.7.0
+  # 🆕 أخبار RSS (بديل متوافق مع Dart 3)
+  webfeed_revised: ^0.9.0
 
 dev_dependencies:
   flutter_test:
