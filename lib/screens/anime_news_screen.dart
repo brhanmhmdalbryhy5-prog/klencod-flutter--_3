@@ -19,10 +19,10 @@ import '../services/watchlist_service.dart';
 import '../widgets/live_countdown.dart';
 import 'anime_news_details_screen.dart';
 import 'media_preview_screen.dart';
+import 'rss_news_screen.dart';
 import 'watchlist_item_screen.dart';
 
 class AnimeNewsScreen extends StatefulWidget {
-  /// 🆕 التبويب الافتراضي (0=الأخبار, 1=المتابعة, 2=التأشيرات)
   final int initialTab;
 
   const AnimeNewsScreen({super.key, this.initialTab = 0});
@@ -97,19 +97,27 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
 
   IconData _viewModeIcon() {
     switch (_viewMode) {
-      case 1: return Icons.grid_view_rounded;
-      case 2: return Icons.view_carousel_outlined;
-      case 3: return Icons.view_headline;
-      default: return Icons.view_agenda_outlined;
+      case 1:
+        return Icons.grid_view_rounded;
+      case 2:
+        return Icons.view_carousel_outlined;
+      case 3:
+        return Icons.view_headline;
+      default:
+        return Icons.view_agenda_outlined;
     }
   }
 
   String _viewModeLabel() {
     switch (_viewMode) {
-      case 1: return 'شبكة 2×2';
-      case 2: return 'سينمائي';
-      case 3: return 'مضغوط';
-      default: return 'قائمة';
+      case 1:
+        return 'شبكة 2×2';
+      case 2:
+        return 'سينمائي';
+      case 3:
+        return 'مضغوط';
+      default:
+        return 'قائمة';
     }
   }
 
@@ -284,7 +292,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     );
   }
 
-  // 🆕 إلغاء التأشير من تبويب التأشيرات
   Future<void> _unmarkItem(MarkedAnime m) async {
     HapticFeedback.lightImpact();
     await _markedService.unmarkAnime(m.malId);
@@ -299,12 +306,12 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     }
   }
 
-  // 🆕 فتح صفحة المعاينة
   void _openMarkedItem(MarkedAnime m) {
     final rec = RecommendationItem(
       malId: m.malId,
       title: m.title,
       imageUrl: m.imageUrl,
+      imagePath: m.imagePath,
       mediaType: 'ANIME',
     );
     Navigator.push(
@@ -326,6 +333,17 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
             style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         actions: [
+          // 🆕 زر أخبار RSS (يظهر دائماً في شريط الأدوات)
+          IconButton(
+            tooltip: 'أخبار من المواقع',
+            icon: const Icon(Icons.rss_feed, color: Colors.orangeAccent),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RssNewsScreen()),
+              );
+            },
+          ),
           if (_tabController.index == 0 && _news.isNotEmpty)
             IconButton(
               tooltip: 'العرض: ${_viewModeLabel()}',
@@ -353,7 +371,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
               icon: const Icon(Icons.bookmark, size: 20),
               text: 'المتابعة (${_watchlist.length})',
             ),
-            // 🆕 التبويب الثالث
             Tab(
               icon: const Icon(Icons.notifications_active, size: 20),
               text: 'التأشيرات (${_markedItems.length})',
@@ -366,7 +383,6 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
         builder: (context, p, _) {
           if (p != null && p.running) return const SizedBox.shrink();
 
-          // 🆕 تبويب التأشيرات - بدون FAB
           if (_tabController.index == 2) return const SizedBox.shrink();
 
           if (_tabController.index == 1) {
@@ -402,7 +418,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
               children: [
                 _buildNewsTab(primaryColor),
                 _buildWatchlistTab(primaryColor),
-                _buildMarkedTab(primaryColor), // 🆕
+                _buildMarkedTab(primaryColor),
               ],
             ),
     );
@@ -478,11 +494,15 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
 
   Widget _buildNewsContent(Color primaryColor) {
     switch (_viewMode) {
-      case 1: return _buildGrid2View(primaryColor);
-      case 2: return _buildCinematicView(primaryColor);
-      case 3: return _buildCompactView(primaryColor);
+      case 1:
+        return _buildGrid2View(primaryColor);
+      case 2:
+        return _buildCinematicView(primaryColor);
+      case 3:
+        return _buildCompactView(primaryColor);
       case 0:
-      default: return _buildListView(primaryColor);
+      default:
+        return _buildListView(primaryColor);
     }
   }
 
@@ -502,7 +522,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     final isSoon = news.isSoon;
     final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
     final isMarked = _markedIds.contains(news.malId);
-    final isReleased = news.releaseDate.isBefore(DateTime.now());
+    final isReleased = news.isReleased;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -718,7 +738,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     final isSoon = news.isSoon;
     final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
     final isMarked = _markedIds.contains(news.malId);
-    final isReleased = news.releaseDate.isBefore(DateTime.now());
+    final isReleased = news.isReleased;
 
     return Container(
       decoration: BoxDecoration(
@@ -899,7 +919,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     final isSoon = news.isSoon;
     final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
     final isMarked = _markedIds.contains(news.malId);
-    final isReleased = news.releaseDate.isBefore(DateTime.now());
+    final isReleased = news.isReleased;
 
     return GestureDetector(
       onTap: () async {
@@ -1112,7 +1132,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
     final isSoon = news.isSoon;
     final isInWatchlist = _watchlist.any((w) => w.malId == news.malId);
     final isMarked = _markedIds.contains(news.malId);
-    final isReleased = news.releaseDate.isBefore(DateTime.now());
+    final isReleased = news.isReleased;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -1240,7 +1260,7 @@ class _AnimeNewsScreenState extends State<AnimeNewsScreen>
   }
 
   // ══════════════════════════════════════════════════════════════
-  // 🆕 تبويب التأشيرات (الثالث)
+  // تبويب التأشيرات
   // ══════════════════════════════════════════════════════════════
   Widget _buildMarkedTab(Color primaryColor) {
     if (_markedItems.isEmpty) {
