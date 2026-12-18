@@ -23,7 +23,6 @@ class NewsArticle {
     this.author,
   });
 
-  /// ملخص قصير للعرض
   String get shortDescription {
     final text = description ?? content ?? '';
     final cleaned = text.replaceAll(RegExp(r'<[^>]*>'), '').trim();
@@ -31,7 +30,6 @@ class NewsArticle {
     return '${cleaned.substring(0, 150)}...';
   }
 
-  /// النص الكامل بدون HTML
   String get plainText {
     final text = description ?? content ?? '';
     return text.replaceAll(RegExp(r'<[^>]*>'), '').trim();
